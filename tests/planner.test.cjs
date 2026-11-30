@@ -24,8 +24,8 @@ const user = { id: 'usr_demo@veneer.app', email: 'demo@veneer.app', name: 'demo'
 
 test('all source catalog entries, listings and lookbook shopping totals are present', () => {
   assert.equal(studios.length, 5);
-  assert.equal(items.length, 20);
-  assert.equal(new Set(items.flatMap((i) => i.listings.map((l) => l.id))).size, 40);
+  assert.equal(items.length, 100);
+  assert.equal(new Set(items.flatMap((i) => i.listings.map((l) => l.id))).size, 200);
   for (const i of items) {
     assert.equal(i.minPrice, Math.min(...i.listings.map((l) => l.salePrice ?? l.regPrice)));
     for (const l of i.listings) assert.equal(new URL(l.url).protocol, 'https:');
@@ -134,4 +134,26 @@ test('switching presets preserves furniture only on the keep path', () => {
   assert.equal(s.room.stickers.length, 0);
   assert.equal(s.room.roomD, 320);
   assert.equal(s.dirty, false);
+});
+
+test('every catalog piece has its pictures and store links', () => {
+  const art = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/art.js'), 'utf8');
+  const have = (key) => art.includes('  ' + key + ':');
+  assert.equal(new Set(items.map((i) => i.id)).size, items.length);
+  for (const i of items) {
+    for (const view of ['card', 'plan', 'upper', 'front', ...i.views])
+      assert.ok(have(i.shapeKey + '_' + view), i.id + ' is missing ' + i.shapeKey + '_' + view);
+    assert.ok(i.listings.length >= 2, i.id + ' needs at least two stores');
+    assert.ok(i.listings.some((l) => l.store === 'IKEA PH'), i.id + ' needs an IKEA PH listing');
+    assert.ok(['floor', 'wall', 'ceiling', 'rug'].includes(i.zone));
+    for (const l of i.listings) assert.equal(l.bestPrice, l.salePrice ?? l.regPrice);
+    // the IKEA PH listing points at an ikea.com/ph page, never a different site
+    const ikea = i.listings.find((l) => l.store === 'IKEA PH');
+    assert.match(ikea.url, /^https:\/\/(www\.)?ikea\.com\/ph\/en\//, i.id);
+    assert.ok(i.wCm > 0 && i.dCm > 0 && i.hCm > 0, i.id + ' needs real dimensions');
+    assert.ok(i.rooms.length && i.styles.length, i.id + ' needs rooms and styles');
+    if (i.zone === 'ceiling') assert.ok(i.defElev + i.hCm <= 260, i.id + ' hangs inside the ceiling');
+    if (i.zone === 'wall') assert.ok(i.defElev + i.hCm <= 260, i.id + ' hangs inside the wall height');
+  }
+  assert.equal(new Set(items.map((i) => i.shapeKey)).size, items.length, 'every piece has its own artwork');
 });

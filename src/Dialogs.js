@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { View, Pressable, Linking } from 'react-native';
-import { byId, ratio, peso, gap, itemSize, footprint, shopping } from './planner';
+import { byId, ratio, peso, gap, itemSize, footprint, shopping, hasTop, FLOOR_ONLY } from './planner';
 import { owned } from './state';
+import { AddSpace } from './FloorPlan';
 import { useApp, T, Btn, Toggle, Seg, Overlay, Menu, Field, Art, C, card, row, wrap } from './ui';
 
 export const rules = [
@@ -79,7 +80,8 @@ export function Properties({ asCard = false }) {
     );
   const i = byId(s.itemId),
     [w, d] = footprint(s),
-    step = ratio(p.unit);
+    step = ratio(p.unit),
+    parent = s.onId && r.stickers.find((x) => x.id === s.onId);
   const edit = (field, value) =>
     send({ type: 'item', id: s.id, op: 'coords', fields: { [field]: value } });
   const rows = [
@@ -102,6 +104,16 @@ export function Properties({ asCard = false }) {
       <T size={12} color={C.muted}>
         {itemSize(i, p.unit)} • {s.rotDeg}°
       </T>
+      {parent && (
+        <T size={12} bold color={C.blue}>
+          Stacked on {byId(parent.itemId).name}
+        </T>
+      )}
+      {r.stickers.some((x) => x.onId === s.id) && (
+        <T size={12} color={C.blue}>
+          Carrying {r.stickers.filter((x) => x.onId === s.id).length} on top
+        </T>
+      )}
       {rows.map(([label, title, field, offset, nudge]) => {
         const value = Math.max(0, s[field] - offset);
         return (
@@ -144,6 +156,16 @@ export function Properties({ asCard = false }) {
           </View>
         );
       })}
+      {hasTop(i) && !FLOOR_ONLY.has(i.cat) && (
+        <View style={wrap}>
+          <Btn
+            small
+            icon="content-copy"
+            label="Stack a Copy on Top"
+            onPress={() => send({ type: 'item', id: s.id, op: 'stack' })}
+          />
+        </View>
+      )}
       {!asCard && (
         <View style={wrap}>
           <Btn label="Drop to Floor" disabled={s.isLocked} onPress={() => edit('elevCm', 0)} />
@@ -205,7 +227,7 @@ function Product({ item, place }) {
           <View style={{ flex: 1, gap: 4 }}>
             <View style={wrap}>
               <T bold>{l.store}</T>
-              {!i && <Tag label="BEST" color={C.accent} />}{' '}
+              {!i && <Tag label="BEST" color={C.accent} />}
               {!!l.promoTag && <Tag label={l.promoTag} color={C.amber} />}
             </View>
             <View style={row}>
@@ -319,7 +341,7 @@ export function Dialog({ dialog: q }) {
   const actions = (children) => (
     <View style={{ ...wrap, justifyContent: 'flex-end' }}>{children}</View>
   );
-  const cancel = <Btn label="Cancel" kind="text" onPress={close} />;
+  const cancel = <Btn label={q.cancelLabel || 'Cancel'} kind="text" onPress={close} />;
   let title = q.title,
     content,
     sheet = false;
@@ -367,6 +389,11 @@ export function Dialog({ dialog: q }) {
     case 'props':
       sheet = true;
       content = <Properties />;
+      break;
+    case 'addSpace':
+      sheet = true;
+      title = 'Add Space';
+      content = <AddSpace />;
       break;
     case 'layers':
       sheet = true;

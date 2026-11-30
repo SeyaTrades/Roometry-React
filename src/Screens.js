@@ -6,6 +6,17 @@ import Stage from './Stage';
 import { Settings } from './Dialogs';
 import { useLayout, useApp, C, T, Btn, Seg, Field, Art, Icon, Grid, card, row, wrap } from './ui';
 
+const PAGE = 1240; // widest the Discover page grows before it centres
+// A centred strip that lines up with the grid below it (a module-level component so
+// typing in the search box inside it does not remount it).
+function Bar({ pad, style, children }) {
+  return (
+    <View style={{ width: '100%', maxWidth: PAGE, alignSelf: 'center', paddingHorizontal: pad, ...style }}>
+      {children}
+    </View>
+  );
+}
+
 function RoomCard({ room, mode, community }) {
   const { state, send, open, go } = useApp(),
     p = state.disk.prefs,
@@ -102,51 +113,65 @@ export function Discover() {
       (style === 'All' || i.styles.includes(style)) &&
       (i.name + ' ' + i.cat).toLowerCase().includes(search),
   );
+  const unit = state.disk.prefs.unit;
   return (
     <View style={{ flex: 1 }}>
-      <View
-        style={{
-          ...wrap,
-          paddingHorizontal: ui.pad,
-          paddingVertical: 8,
-          justifyContent: 'space-between',
-        }}
-      >
-        <T size={18} bold>
-          Discover
-        </T>
-        <Seg
-          small={false}
-          choices={[
-            ['catalog', 'Catalog'],
-            ['books', 'Lookbooks'],
-          ]}
-          value={tab}
-          onChange={setTab}
-        />
-      </View>
+      <Bar pad={ui.pad} style={{ paddingTop: ui.pad, paddingBottom: 6 }}>
+        <View style={{ ...wrap, justifyContent: 'space-between', gap: 12 }}>
+          <View style={{ gap: 2, maxWidth: '100%', flexShrink: 1 }}>
+            <T size={ui.slim ? 22 : 26} bold>
+              Discover
+            </T>
+            <T size={13} color={C.muted}>
+              {tab === 'catalog'
+                ? 'Browse every piece, compare store prices, and place it in your room.'
+                : 'Ready-made rooms. Remix one to start from it.'}
+            </T>
+          </View>
+          <Seg
+            small={false}
+            choices={[
+              ['catalog', 'Catalog'],
+              ['books', 'Lookbooks'],
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
+        </View>
+      </Bar>
       {tab === 'catalog' ? (
         <>
-          <View style={{ paddingHorizontal: ui.pad, paddingVertical: 4 }}>
-            <Field placeholder="Search furniture or category..." value={q} onChangeText={setQ} />
-          </View>
-          <View style={{ ...wrap, paddingHorizontal: ui.pad, paddingVertical: 4 }}>
-            {choices.map((s) => (
-              <Btn
-                small
-                kind="chip"
-                key={s}
-                selected={s === style}
-                label={s}
-                onPress={() => setStyle(s)}
+          <Bar pad={ui.pad} style={{ gap: 10, paddingTop: 8, paddingBottom: 4 }}>
+            <View style={{ ...row, gap: 12 }}>
+              <Field
+                style={{ flex: 1, maxWidth: 520 }}
+                placeholder="Search furniture or category..."
+                value={q}
+                onChangeText={setQ}
               />
-            ))}
-          </View>
+              <T size={12} color={C.muted} style={{ marginLeft: 'auto' }}>
+                {shown.length} {shown.length === 1 ? 'item' : 'items'}
+              </T>
+            </View>
+            <View style={wrap}>
+              {choices.map((s) => (
+                <Btn
+                  small
+                  kind="chip"
+                  key={s}
+                  selected={s === style}
+                  label={s}
+                  onPress={() => setStyle(s)}
+                />
+              ))}
+            </View>
+          </Bar>
           <Grid
             data={shown}
             pad={ui.pad}
-            gap={10}
-            columns={(w) => clamp(Math.floor(w / 160), 2, 5)}
+            gap={ui.slim ? 10 : 16}
+            maxWidth={PAGE}
+            columns={(w) => (w < 560 ? 2 : clamp(Math.floor(w / 240), 2, 5))}
             empty="No matching furniture found"
             render={(i) => (
               <Pressable
@@ -162,49 +187,67 @@ export function Discover() {
                     },
                   })
                 }
-                style={{ ...card, padding: 10, aspectRatio: 0.82, gap: 3 }}
+                style={({ hovered, pressed }) => ({
+                  ...card,
+                  overflow: 'hidden',
+                  borderColor: hovered ? C.accent : C.line,
+                  opacity: pressed ? 0.85 : 1,
+                })}
               >
-                <View style={{ flex: 1, marginBottom: 5 }}>
+                <View style={{ aspectRatio: 300 / 222, backgroundColor: '#f1eee7' }}>
                   <Art item={i} />
                 </View>
-                <T bold size={13} numberOfLines={1}>
-                  {i.name}
-                </T>
-                <T size={10} color={C.muted}>
-                  {itemSize(i, state.disk.prefs.unit)}
-                </T>
-                <T size={12} bold color={C.accent}>
-                  From {peso(i.minPrice)}
-                </T>
+                <View style={{ padding: ui.slim ? 10 : 14, gap: 3 }}>
+                  <T bold size={ui.slim ? 13 : 15} numberOfLines={1}>
+                    {i.name}
+                  </T>
+                  <T size={11} color={C.muted} numberOfLines={1}>
+                    {i.cat} • {itemSize(i, unit)}
+                  </T>
+                  <View style={{ ...row, justifyContent: 'space-between', marginTop: 6 }}>
+                    <T size={ui.slim ? 13 : 15} bold color={C.accent}>
+                      {peso(i.minPrice)}
+                    </T>
+                    <T size={10} color={C.muted} numberOfLines={1} style={{ flexShrink: 1 }}>
+                      {i.styles.slice(0, 2).join(' · ')}
+                    </T>
+                  </View>
+                </View>
               </Pressable>
             )}
           />
         </>
       ) : (
         <>
-          <View style={{ ...row, paddingHorizontal: ui.pad }}>
-            <T size={12} color={C.muted}>
-              Preview:
-            </T>
-            {[
-              ['wall', 'North Wall'],
-              ['plan', 'Top Plan'],
-            ].map(([v, label]) => (
-              <Btn
-                small
-                key={v}
-                label={label}
-                kind="chip"
-                selected={v === mode}
-                onPress={() => setMode(v)}
-              />
-            ))}
-          </View>
+          <Bar pad={ui.pad} style={{ paddingTop: 8, paddingBottom: 4 }}>
+            <View style={row}>
+              <T size={12} color={C.muted}>
+                Preview:
+              </T>
+              {[
+                ['wall', 'North Wall'],
+                ['plan', 'Top Plan'],
+              ].map(([v, label]) => (
+                <Btn
+                  small
+                  key={v}
+                  label={label}
+                  kind="chip"
+                  selected={v === mode}
+                  onPress={() => setMode(v)}
+                />
+              ))}
+              <T size={12} color={C.muted} style={{ marginLeft: 'auto' }}>
+                {feed(state).length} rooms
+              </T>
+            </View>
+          </Bar>
           <Grid
             data={feed(state)}
-            columns={(w) => (w >= 680 ? 2 : 1)}
+            columns={(w) => (w >= 1000 ? 3 : w >= 640 ? 2 : 1)}
             pad={ui.pad}
-            gap={12}
+            gap={16}
+            maxWidth={PAGE}
             empty="No community lookbooks yet"
             render={(r) => <RoomCard room={r} mode={mode} community />}
           />

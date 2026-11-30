@@ -62,6 +62,9 @@ function Shell() {
     }
     lastDisk.current = state.disk;
   }, [loaded, state.disk, notify]);
+  useEffect(() => {
+    if (state.notice) notify(state.notice.text);
+  }, [state.notice, notify]);
   function navigate(tab) {
     setVisited((v) => ({ ...v, [tab]: true }));
     go(tab);

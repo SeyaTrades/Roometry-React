@@ -363,33 +363,41 @@ export function Menu({ anchor, options, selected, choose, close }) {
     </Modal>
   );
 }
-export function Grid({ data, columns, gap = 8, pad = 12, render, empty }) {
+// A wrapping grid of equal cells. The width is measured on the content itself, so a
+// scrollbar can never push the last column onto its own row, and `maxWidth` keeps wide
+// screens from stretching the cells.
+export function Grid({ data, columns, gap = 8, pad = 12, render, empty, maxWidth }) {
   const [width, setWidth] = useState(0);
   const cols = typeof columns === 'function' ? columns(width) : columns;
   const cell = Math.max(1, (width - 2 * pad - (cols - 1) * gap - 0.5) / cols);
   return (
-    <View style={{ flex: 1, minHeight: 0 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+    <View style={{ flex: 1, minHeight: 0 }}>
       {!data.length ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <T color={C.muted}>{empty}</T>
         </View>
       ) : (
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{
-            padding: pad,
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            alignItems: 'flex-start',
-            gap,
-          }}
-        >
-          {width > 0 &&
-            data.map((entry) => (
-              <View key={entry.id} style={{ width: cell }}>
-                {render(entry, cell)}
-              </View>
-            ))}
+        <ScrollView keyboardShouldPersistTaps="handled">
+          <View
+            onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+            style={{
+              width: '100%',
+              maxWidth,
+              alignSelf: 'center',
+              padding: pad,
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              alignItems: 'flex-start',
+              gap,
+            }}
+          >
+            {width > 0 &&
+              data.map((entry) => (
+                <View key={entry.id} style={{ width: cell }}>
+                  {render(entry, cell)}
+                </View>
+              ))}
+          </View>
         </ScrollView>
       )}
     </View>

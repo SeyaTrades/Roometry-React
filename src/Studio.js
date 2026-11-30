@@ -11,10 +11,13 @@ import {
   itemSize,
   shopping,
   walls,
+  layoutOf,
+  viewerSpace,
 } from './planner';
 import { owned } from './state';
 import Stage from './Stage';
 import { Properties } from './Dialogs';
+import FloorPlan from './FloorPlan';
 import { useLayout, useApp, T, Btn, Seg, Art, Icon, Grid, C, row, wrap, card } from './ui';
 
 export default function Studio() {
@@ -28,7 +31,11 @@ export default function Studio() {
     [tray, setTray] = useState(true);
   const [level, setLevel] = useState('All'),
     [full, setFull] = useState(false),
-    [side, setSide] = useState('Catalog');
+    [side, setSide] = useState('Catalog'),
+    [preview, setPreview] = useState(null); // the plan as it looks mid-drag
+  const maker = state.maker;
+  const spaces = layoutOf(r).spaces,
+    viewer = viewerSpace(r, state.selected, state.viewSpace);
   const picked = r.stickers.find((s) => s.id === state.selected),
     item = picked && byId(picked.itemId),
     est = shopping(r).split;
@@ -134,7 +141,7 @@ export default function Studio() {
         small
         kind="pill"
         icon="square-foot"
-        label={roomSize(r, p.unit)}
+        label={roomSize(preview || r, p.unit)}
         access="Room Dimensions"
         onPress={() => open({ type: 'dimensions' })}
       />
@@ -144,7 +151,7 @@ export default function Studio() {
           ['wall', 'Wall'],
         ]}
         value={state.mode}
-        onChange={(mode) => view({ mode })}
+        onChange={(mode) => view(mode === 'wall' ? { mode, maker: false, pick: null } : { mode })}
       />
       {state.mode === 'plan' ? (
         <Seg
@@ -172,11 +179,41 @@ export default function Studio() {
       <Btn
         small
         kind="chip"
-        icon={state.pan ? 'pan-tool' : 'touch-app'}
-        label={state.pan ? 'Pan View' : 'Move Items'}
-        selected={state.pan}
-        onPress={() => view({ pan: !state.pan })}
+        icon="square-foot"
+        label="Floor Plan"
+        selected={maker}
+        onPress={() => view({ maker: !maker, mode: 'plan', selected: null, pick: null, pan: false })}
       />
+      {state.mode === 'wall' && spaces.length > 1 && (
+        <Btn
+          small
+          menu
+          kind="pill"
+          icon="meeting-room"
+          label={'View from ' + spaces[viewer].name + ' ▾'}
+          access="Choose Space To View From"
+          onPress={(anchor) =>
+            open({
+              type: 'choice',
+              anchor,
+              title: 'View From',
+              selected: spaces[viewer].id,
+              options: spaces.map((sp) => [sp.id, sp.name]),
+              choose: (id) => view({ viewSpace: id, selected: null }),
+            })
+          }
+        />
+      )}
+      {!maker && (
+        <Btn
+          small
+          kind="chip"
+          icon={state.pan ? 'pan-tool' : 'touch-app'}
+          label={state.pan ? 'Pan View' : 'Move Items'}
+          selected={state.pan}
+          onPress={() => view({ pan: !state.pan })}
+        />
+      )}
       {!ui.wide && (
         <Btn
           small
@@ -188,7 +225,7 @@ export default function Studio() {
     </View>
   );
   const action = (op) => send({ type: 'item', id: picked.id, op });
-  const strip = picked && (
+  const strip = picked && !maker && (
     <View
       style={{
         backgroundColor: C.surface,
@@ -274,6 +311,12 @@ export default function Studio() {
         full={full}
         selected={state.selected}
         pan={state.pan}
+        maker={maker}
+        pick={state.pick}
+        viewSpace={state.viewSpace}
+        onPlanPick={(pick) => view({ pick })}
+        onPlan={(change) => send({ type: 'plan', ...change })}
+        onPreview={setPreview}
         onPick={(id) => view({ selected: id })}
         onMove={(s) =>
           send({
@@ -372,17 +415,23 @@ export default function Studio() {
         minHeight: 0,
       }}
     >
-      <View style={{ padding: ui.pad }}>
-        <Seg
-          choices={[
-            ['Catalog', 'Catalog'],
-            ['Properties', 'Properties'],
-          ]}
-          value={side}
-          onChange={setSide}
-        />
-      </View>
-      {side === 'Catalog' ? (
+      {maker ? (
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: ui.pad }}>
+          <FloorPlan preview={preview} />
+        </ScrollView>
+      ) : (
+        <View style={{ padding: ui.pad }}>
+          <Seg
+            choices={[
+              ['Catalog', 'Catalog'],
+              ['Properties', 'Properties'],
+            ]}
+            value={side}
+            onChange={setSide}
+          />
+        </View>
+      )}
+      {maker ? null : side === 'Catalog' ? (
         catalog
       ) : (
         <ScrollView contentContainerStyle={{ paddingHorizontal: ui.pad }}>
@@ -422,7 +471,13 @@ export default function Studio() {
       {stage}
       {strip}
       {tray ? (
-        catalog
+        maker ? (
+          <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ padding: ui.pad }}>
+            <FloorPlan preview={preview} />
+          </ScrollView>
+        ) : (
+          catalog
+        )
       ) : (
         <View style={{ padding: 8, backgroundColor: C.surface }}>
           <Btn

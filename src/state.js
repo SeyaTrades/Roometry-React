@@ -146,31 +146,15 @@ function plan(state, a) {
     case 'remove':
       return withOpenings(removeOpening(room, a.id).openings, null);
     case 'reset': {
-      // Back to the room type's own rectangle, walls and windows. Furniture stays.
+      // Reset Studio: back to the room type's own rectangle, walls and windows, with no furniture.
       const studio = studios.find((st) => st.id === room.studioId) || studios[0];
       const next = resize(
-        { ...room, spaces: undefined, openings: undefined },
+        { ...room, spaces: undefined, openings: undefined, stickers: [] },
         studio.roomW,
         studio.roomD,
         room.ceilH,
       );
-      const moved = next.stickers.filter((s, i) => {
-        const o = room.stickers[i];
-        return Math.abs(o.xCm - s.xCm) > 0.5 || Math.abs(o.yCm - s.yCm) > 0.5;
-      }).length;
-      const out = {
-        ...state,
-        room: next,
-        dirty: true,
-        selected: state.selected,
-        pick: null,
-      };
-      return say(
-        out,
-        moved
-          ? 'Floor plan reset · ' + moved + (moved === 1 ? ' item' : ' items') + ' moved onto the floor'
-          : 'Floor plan reset',
-      );
+      return say({ ...state, room: next, dirty: true, selected: null, pick: null }, 'Studio reset');
     }
     default:
       return state;

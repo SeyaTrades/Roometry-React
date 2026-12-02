@@ -48,7 +48,8 @@ export default function FloorPlan({ preview }) {
     !room.spaces &&
     !room.openings &&
     room.roomW === original.roomW &&
-    room.roomD === original.roomD;
+    room.roomD === original.roomD &&
+    !room.stickers.length;
   const view = (fields) => send({ type: 'view', fields });
   const nudge = prefs.unit === 'metric' ? 10 : 10.16;
   const wall = pickedWall(room, pick);
@@ -231,22 +232,24 @@ export default function FloorPlan({ preview }) {
       <Section title="Start Over">
         <Btn
           icon="close"
-          label="Reset Floor Plan"
+          label="Reset Studio"
           color={C.warn}
           disabled={untouched}
           onPress={() =>
             open({
               type: 'confirm',
-              title: 'Reset floor plan?',
+              title: 'Reset studio?',
               message:
-                'Do you want to reset the floor plan? Walls, added spaces, doors and windows go back to this room type’s original layout. Your furniture stays and moves onto the floor if it has to.',
+                'Do you want to reset the studio? Walls, added spaces, doors and windows go back to this room type’s original layout, and all furniture is removed.',
               cancelLabel: 'No',
               buttons: [['Yes', () => plan({ op: 'reset' })]],
             })
           }
         />
         <T size={11} color={C.muted}>
-          {untouched ? 'The floor plan is already the original layout.' : 'Puts the room back to its original size and shape.'}
+          {untouched
+            ? 'The studio is already empty and in its original layout.'
+            : 'Puts the room back to its original size and shape and removes all furniture.'}
         </T>
       </Section>
     </View>

@@ -389,7 +389,7 @@ test('wall views look from one space, so a neighbour\'s shared wall never hides 
   assert.equal(P.viewerSpace(s.room, null, layoutOf(s.room).spaces[1].id), 1);
 });
 
-test('reset floor plan returns the room type\'s original layout and keeps the furniture', () => {
+test('reset studio returns the room type\'s original layout and removes the furniture', () => {
   let s = { ...initialState(), room: newRoom(living) };
   s = reduce(s, { type: 'drop', item: byId('itm_sofa') });
   const east = layoutOf(s.room).edges[0].findIndex((x) => x.wall === 'E');
@@ -402,10 +402,10 @@ test('reset floor plan returns the room type\'s original layout and keeps the fu
   assert.equal(s.room.openings, undefined); // back to the living room's own window
   assert.deepEqual([s.room.roomW, s.room.roomD], [living.roomW, living.roomD]);
   assert.equal(layoutOf(s.room).openings.length, 1);
-  assert.equal(s.room.stickers.length, 1);
-  assert.ok(P.rectInFloor(s.room, P.rectOf(s.room.stickers[0])));
+  assert.equal(s.room.stickers.length, 0);
+  assert.equal(s.selected, null);
   assert.equal(s.pick, null);
-  assert.match(s.notice.text, /Floor plan reset/);
+  assert.match(s.notice.text, /Studio reset/);
   assert.equal(s.dirty, true);
 });
 

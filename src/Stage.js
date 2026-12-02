@@ -567,16 +567,17 @@ export default function Stage({
     studio = studioOf(room),
     span = isPlan || wall === 'N' || wall === 'S' ? room.roomW : room.roomD;
   const height = isPlan ? room.roomD : room.ceilH / 0.85,
-    padding = readonly ? 8 : maker && isPlan ? 60 : 22;
+    padding = readonly ? 8 : maker && isPlan ? 60 : 22,
+    padTop = readonly ? padding : Math.max(padding, 46); // clear of the Items and zoom buttons
   const fit = Math.max(
     0.001,
-    Math.min((size.width - 2 * padding) / span, (size.height - 2 * padding) / height) * camera.zoom,
+    Math.min((size.width - 2 * padding) / span, (size.height - padTop - padding) / height) * camera.zoom,
   );
   const k = frozen ? frozen.k : fit;
   const w = span * k,
     h = height * k;
   const left = frozen ? frozen.left : (size.width - w) / 2 + camera.x,
-    top = frozen ? frozen.top : (size.height - h) / 2 + camera.y;
+    top = frozen ? frozen.top : padTop + (size.height - padTop - padding - h) / 2 + camera.y;
   const shown = edit ? edit.room : room; // geometry as it is while a wall is being dragged
   const r = live ? { ...shown, stickers: live } : shown;
   const active = isPlan ? null : viewerSpace(r, selected, viewSpace);

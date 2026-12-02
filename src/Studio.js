@@ -117,8 +117,8 @@ export default function Studio() {
       <Btn small kind="solid" icon="bookmark-border" label="Save" onPress={save} />
     </View>
   );
-  const tools = (
-    <View style={{ ...wrap, paddingVertical: 4, paddingHorizontal: ui.pad }}>
+  const roomPills = (
+    <>
       <Btn
         small
         menu
@@ -145,6 +145,10 @@ export default function Studio() {
         access="Room Dimensions"
         onPress={() => open({ type: 'dimensions' })}
       />
+    </>
+  );
+  const viewTools = (
+    <>
       <Seg
         choices={[
           ['plan', 'Top Plan'],
@@ -222,6 +226,29 @@ export default function Studio() {
           onPress={() => setTray(!tray)}
         />
       )}
+    </>
+  );
+  // Phones get two lines that scroll sideways instead of three wrapped rows, so the stage
+  // and catalog keep their space.
+  const line = (children) => (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ ...row, paddingHorizontal: ui.pad, paddingVertical: 3 }}
+    >
+      {children}
+    </ScrollView>
+  );
+  const tools = ui.wide ? (
+    <View style={{ ...wrap, paddingVertical: 4, paddingHorizontal: ui.pad }}>
+      {roomPills}
+      {viewTools}
+    </View>
+  ) : (
+    <View style={{ paddingVertical: 1 }}>
+      {line(roomPills)}
+      {line(viewTools)}
     </View>
   );
   const action = (op) => send({ type: 'item', id: picked.id, op });
@@ -299,7 +326,8 @@ export default function Studio() {
         },
         ui.wide || !tray
           ? { flex: 1, minHeight: 0 }
-          : { height: clamp(ui.height * 0.46, 240, 500) - 10 },
+          : // leave the catalog at least one row of furniture, also while the action strip shows
+            { height: clamp(ui.height * 0.44 - (strip ? 70 : 0), 210, 480) },
       ]}
     >
       <Stage

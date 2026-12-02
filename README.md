@@ -1,6 +1,6 @@
 # Veneer Room Planner
 
-[Open the room planner](https://seyatrades.github.io/veneer-room-planner/)
+[Open the room planner](https://veneer-react-native.vercel.app) · [Flutter version](https://github.com/SeyaTrades/veneer-flutter)
 
 Will a sofa fit next to your table? Pick a room in **Studio**, tap a piece of furniture, and drag it into place. Switch from **Top Plan** to **Wall** to see how it looks from the side. The total at the top uses sample prices in pesos. The catalog has 100 pieces; the IKEA Philippines links and prices were checked on 30 Nov 2026 (see `CATALOG_CHECK.md`), and the other stores' prices are samples.
 
@@ -21,12 +21,4 @@ Use `npm start` to run it with Expo Go for SDK 58. Run `npm test` to check the r
 
 ## Update the website
 
-In PowerShell, run the commands below to build a copy for GitHub Pages.
-
-```powershell
-$env:VENEER_PAGES = "1"
-npx expo export --platform web
-Remove-Item Env:VENEER_PAGES
-```
-
-Copy the contents of `dist` to the [website repo](https://github.com/SeyaTrades/veneer-room-planner). Keep its `.nojekyll` file and font licenses when you update it.
+The website runs on Vercel from this repo. `vercel.json` tells Vercel to run `npx expo export --platform web` and publish the `dist` folder, so every push to `main` updates the site. To set it up, import this repo at [vercel.com/new](https://vercel.com/new) and keep the settings it reads from `vercel.json`.

@@ -1,6 +1,6 @@
-# Roometry Room Planner
+# Roometry (React)
 
-[Open the room planner](https://veneer-react-native.vercel.app) · [Flutter version](https://github.com/SeyaTrades/veneer-flutter)
+[Open the room planner](https://roometry-react.vercel.app) · [Flutter version](https://github.com/SeyaTrades/Roometry-Flutter)
 
 Will a sofa fit next to your table? Pick a room in **Studio**, tap a piece of furniture, and drag it into place. Switch from **Top Plan** to **Wall** to see how it looks from the side. The total at the top uses sample prices in pesos. The catalog has 100 pieces; the IKEA Philippines links and prices were checked on 30 Nov 2026 (see `CATALOG_CHECK.md`), and the other stores' prices are samples.
 

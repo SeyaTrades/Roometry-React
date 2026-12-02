@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Roometry",
-    "slug": "veneer-react-native",
+    "slug": "roometry-react",
     "version": "0.2.0",
     "orientation": "default",
     "userInterfaceStyle": "light",

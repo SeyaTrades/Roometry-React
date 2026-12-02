@@ -11,6 +11,7 @@ const {
   dropFallen,
   descendants,
   resize,
+  resetPlan,
   uniqueTitle,
   layoutOf,
   commitEdit,
@@ -146,15 +147,15 @@ function plan(state, a) {
     case 'remove':
       return withOpenings(removeOpening(room, a.id).openings, null);
     case 'reset': {
-      // Reset Studio: back to the room type's own rectangle, walls and windows, with no furniture.
-      const studio = studios.find((st) => st.id === room.studioId) || studios[0];
-      const next = resize(
-        { ...room, spaces: undefined, openings: undefined, stickers: [] },
-        studio.roomW,
-        studio.roomD,
-        room.ceilH,
+      // Back to the original room. Furniture standing in the parts that go is removed.
+      const { room: next, removed } = resetPlan(room);
+      const selected = next.stickers.some((s) => s.id === state.selected) ? state.selected : null;
+      return say(
+        { ...state, room: next, dirty: true, selected, pick: null },
+        removed
+          ? 'Floor plan reset · ' + removed + (removed === 1 ? ' item' : ' items') + ' removed'
+          : 'Floor plan reset',
       );
-      return say({ ...state, room: next, dirty: true, selected: null, pick: null }, 'Studio reset');
     }
     default:
       return state;
@@ -225,7 +226,7 @@ function reduce(state, action) {
         return {
           ...draft(
             resize(
-              { ...room, studioId: studio.id, spaces: undefined, openings: undefined },
+              { ...room, studioId: studio.id, spaces: undefined, openings: undefined, base: undefined },
               studio.roomW,
               studio.roomD,
               studio.ceilH,

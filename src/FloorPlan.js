@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { useApp, T, Btn, Seg, Field, Toggle, C, card, row, wrap } from './ui';
-import { layoutOf, wallPieces, pickedWall, roomSize, gap, ratio, openingLabel, studios } from './planner';
+import { layoutOf, wallPieces, pickedWall, roomSize, gap, ratio, openingLabel } from './planner';
 import { tOf } from './geometry';
 
 const NAME = { N: 'North', E: 'East', S: 'South', W: 'West' };
@@ -43,13 +43,7 @@ export default function FloorPlan({ preview }) {
     step = ratio(prefs.unit),
     unitName = prefs.unit === 'metric' ? 'cm' : 'in';
   const plan = (change) => send({ type: 'plan', ...change });
-  const original = studios.find((st) => st.id === room.studioId) || studios[0];
-  const untouched =
-    !room.spaces &&
-    !room.openings &&
-    room.roomW === original.roomW &&
-    room.roomD === original.roomD &&
-    !room.stickers.length;
+  const untouched = !room.spaces && !room.openings;
   const view = (fields) => send({ type: 'view', fields });
   const nudge = prefs.unit === 'metric' ? 10 : 10.16;
   const wall = pickedWall(room, pick);
@@ -232,15 +226,15 @@ export default function FloorPlan({ preview }) {
       <Section title="Start Over">
         <Btn
           icon="close"
-          label="Reset Studio"
+          label="Reset Floor Plan"
           color={C.warn}
           disabled={untouched}
           onPress={() =>
             open({
               type: 'confirm',
-              title: 'Reset studio?',
+              title: 'Reset floor plan?',
               message:
-                'Do you want to reset the studio? Walls, added spaces, doors and windows go back to this room type’s original layout, and all furniture is removed.',
+                'Do you want to reset the floor plan? The room goes back to its original shape with its own doors and windows. Furniture in the parts that are removed is deleted; furniture in the original room stays.',
               cancelLabel: 'No',
               buttons: [['Yes', () => plan({ op: 'reset' })]],
             })
@@ -248,8 +242,8 @@ export default function FloorPlan({ preview }) {
         />
         <T size={11} color={C.muted}>
           {untouched
-            ? 'The studio is already empty and in its original layout.'
-            : 'Puts the room back to its original size and shape and removes all furniture.'}
+            ? 'The floor plan is already the original layout.'
+            : 'Puts the room back to its original shape. Furniture outside it is removed.'}
         </T>
       </Section>
     </View>

@@ -56,7 +56,8 @@ test('whole walls, corners and the minimum wall length behave', () => {
   const corner = cornerEdit(room, { s: 0, v: 2, dx: 50, dy: 80 }); // bottom-right corner
   const grown = commitEdit(room, corner).room;
   assert.deepEqual([grown.roomW, grown.roomD], [450, 480]);
-  assert.equal(grown.spaces, undefined); // still a plain rectangle
+  assert.ok(layoutOf(grown).plain); // still a plain rectangle...
+  assert.deepEqual(grown.base, [0, 0, 400, 400]); // ...that remembers its original size for Reset Floor Plan
   assert.equal(sectionEdit(room, { s: 0, e: 0, t0: 150, t1: 250, d: 30 }).error, 'short');
   assert.ok(sectionEdit(room, { s: 0, e: 1, t0: 0, t1: 400, d: -380 }).error); // walls would be too short
   // a drag that goes too far stops at the last legal step
@@ -389,24 +390,55 @@ test('wall views look from one space, so a neighbour\'s shared wall never hides 
   assert.equal(P.viewerSpace(s.room, null, layoutOf(s.room).spaces[1].id), 1);
 });
 
-test('reset studio returns the room type\'s original layout and removes the furniture', () => {
+test('reset floor plan returns the original room and removes only furniture outside it', () => {
   let s = { ...initialState(), room: newRoom(living) };
   s = reduce(s, { type: 'drop', item: byId('itm_sofa') });
+  const sofa = s.room.stickers[0];
   const east = layoutOf(s.room).edges[0].findIndex((x) => x.wall === 'E');
   s = plan(s, { op: 'addSpace', s: 0, e: east, shape: 'l', w: 200, d: 300, offset: 40 });
+  // a plant standing in the added space
+  s = reduce(s, { type: 'drop', item: byId('itm_plant') });
+  const [ax0, ay0, ax1, ay1] = geo.bboxOf([layoutOf(s.room).polys[1]]);
+  const plant = s.room.stickers.find((x) => x.itemId === 'itm_plant');
+  s = reduce(s, { type: 'item', id: plant.id, op: 'coords', fields: { xCm: (ax0 + ax1) / 2, yCm: ay0 + 40 } });
+  assert.equal(P.spaceAt(s.room, s.room.stickers[1].xCm, s.room.stickers[1].yCm), 1);
   s = plan(s, { op: 'add', kind: 'door' });
   s = plan(s, { op: 'section', s: 0, e: layoutOf(s.room).edges[0].findIndex((x) => x.wall === 'S'), t0: 100, t1: 200, d: -60 });
   assert.ok(s.room.spaces && s.room.openings);
   s = plan(s, { op: 'reset' });
   assert.equal(s.room.spaces, undefined);
+  assert.equal(s.room.base, undefined);
   assert.equal(s.room.openings, undefined); // back to the living room's own window
   assert.deepEqual([s.room.roomW, s.room.roomD], [living.roomW, living.roomD]);
   assert.equal(layoutOf(s.room).openings.length, 1);
-  assert.equal(s.room.stickers.length, 0);
-  assert.equal(s.selected, null);
+  assert.deepEqual(s.room.stickers.map((x) => x.itemId), ['itm_sofa']); // the plant went with its space
+  assert.ok(P.rectInFloor(s.room, P.rectOf(s.room.stickers[0])));
+  assert.equal(s.room.stickers[0].id, sofa.id);
   assert.equal(s.pick, null);
-  assert.match(s.notice.text, /Studio reset/);
+  assert.match(s.notice.text, /Floor plan reset · 1 item removed/);
   assert.equal(s.dirty, true);
+});
+
+test('reset floor plan removes a dragged-out corner and what stands in it, keeping the rest in place', () => {
+  let s = { ...initialState(), room: newRoom() }; // 4 m x 4 m
+  s = reduce(s, { type: 'drop', item: byId('itm_sofa') });
+  const sofa = s.room.stickers[0];
+  s = reduce(s, { type: 'item', id: sofa.id, op: 'coords', fields: { xCm: 120, yCm: 100 } });
+  // pull the right part of the north wall out by 1.5 m: a strip sticks out at the top right
+  s = plan(s, { op: 'section', s: 0, e: 0, t0: 250, t1: 400, d: 150 });
+  assert.deepEqual([s.room.roomW, s.room.roomD], [400, 550]);
+  assert.deepEqual(s.room.base, [0, 150, 400, 400]); // the original room moved down with the plan
+  s = reduce(s, { type: 'drop', item: byId('itm_nstand') });
+  const stand = s.room.stickers.find((x) => x.itemId === 'itm_nstand');
+  s = reduce(s, { type: 'item', id: stand.id, op: 'coords', fields: { xCm: 325, yCm: 75 } });
+  assert.ok(s.room.stickers.find((x) => x.id === stand.id).yCm < 150, 'the stand is in the strip');
+  s = plan(s, { op: 'reset' });
+  assert.deepEqual([s.room.roomW, s.room.roomD], [400, 400]);
+  assert.equal(s.room.spaces, undefined);
+  assert.deepEqual(s.room.stickers.map((x) => [x.itemId, x.xCm, x.yCm]), [['itm_sofa', 120, 100]]);
+  assert.match(s.notice.text, /1 item removed/);
+  // nothing left to reset
+  assert.equal(reduce(s, { type: 'plan', op: 'reset' }).room.stickers.length, 1);
 });
 
 test('a door can be cut through the wall two rooms share, and moved along it', () => {

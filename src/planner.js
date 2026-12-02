@@ -389,7 +389,32 @@ function resize(room, width, depth, ceiling) {
       ).openings
     : undefined;
   const spaces = lay.spaces.map((sp, n) => ({ ...sp, poly: polys[n] }));
-  return withLayout(room, spaces, openings, { ceilH: H });
+  const b = baseOf(room); // the original room scales with the plan
+  const base = [Math.round(b[0] * sx), Math.round(b[1] * sy), Math.round(b[2] * sx), Math.round(b[3] * sy)];
+  return withLayout(room, spaces, openings, { ceilH: H, base });
+}
+// The room as it was before walls were dragged or spaces added, as [x, y, w, d] in the
+// plan's current coordinates. Reset Floor Plan goes back to it.
+function baseOf(room) {
+  if (room.base) return room.base;
+  if (room.spaces) {
+    const main = layoutOf(room).polys[0];
+    return geo.largestRect(main) || [0, 0, room.roomW, room.roomD];
+  }
+  return [0, 0, room.roomW, room.roomD];
+}
+// Back to the original room: added spaces and dragged-out parts go, along with the
+// furniture standing in them; furniture in the original room stays.
+function resetPlan(room) {
+  const [bx, by, bw, bd] = baseOf(room);
+  const inside = (s) =>
+    s.xCm >= bx - 0.5 && s.xCm <= bx + bw + 0.5 && s.yCm >= by - 0.5 && s.yCm <= by + bd + 0.5;
+  const kept = room.stickers.filter(inside);
+  const main = { id: 'main', name: 'Main Room', poly: geo.rectPoly(bx, by, bw, bd) };
+  const next = withLayout({ ...room, stickers: kept, base: undefined, openings: undefined }, [main], [], {
+    base: [bx, by, bw, bd],
+  });
+  return { room: { ...next, openings: undefined }, removed: room.stickers.length - kept.length };
 }
 function clampOpenings(openings, ceilH) {
   return (
@@ -408,7 +433,16 @@ function withLayout(room, spaces, openings, extra = {}) {
     dy = -y0;
   const shift = (p) => [geo.r2(p[0] + dx), geo.r2(p[1] + dy)];
   const nextSpaces = spaces.map((s) => ({ ...s, poly: s.poly.map(shift) }));
+  const { base: givenBase, ...rest } = extra;
+  // The original room moves with the plan when it is shifted back to 0,0.
+  const b = givenBase || baseOf(room);
+  const W = geo.r2(x1 - x0),
+    D = geo.r2(y1 - y0);
+  const origin = [geo.r2(b[0] + dx), geo.r2(b[1] + dy), b[2], b[3]];
+  const whole =
+    Math.abs(origin[0]) < 0.5 && Math.abs(origin[1]) < 0.5 && Math.abs(origin[2] - W) < 0.5 && Math.abs(origin[3] - D) < 0.5;
   const single =
+    whole &&
     nextSpaces.length === 1 &&
     nextSpaces[0].poly.length === 4 &&
     nextSpaces[0].id === 'main' &&
@@ -416,9 +450,10 @@ function withLayout(room, spaces, openings, extra = {}) {
   const base = openings || (single && !dx && !dy ? undefined : layoutOf(room).openings);
   const next = {
     ...room,
-    ...extra,
-    roomW: geo.r2(x1 - x0),
-    roomD: geo.r2(y1 - y0),
+    ...rest,
+    roomW: W,
+    roomD: D,
+    base: single ? undefined : origin,
     spaces: single ? undefined : nextSpaces,
     openings: base && base.map((o) => ({ ...o, x: geo.r2(o.x + dx), y: geo.r2(o.y + dy) })),
     stickers: room.stickers.map((s) => ({ ...s, xCm: s.xCm + dx, yCm: s.yCm + dy })),
@@ -919,6 +954,8 @@ module.exports = {
   rectOf,
   topOf,
   withLayout,
+  baseOf,
+  resetPlan,
   refit,
   wallFaces,
   spaceAt,

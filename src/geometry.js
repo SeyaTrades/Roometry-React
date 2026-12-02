@@ -117,6 +117,23 @@ function rectInEdges([x0, y0, x1, y1], edges) {
   return true;
 }
 const rectInPoly = (rect, poly) => rectInEdges(rect, edgesOf(poly));
+// The biggest axis-aligned rectangle inside a rectilinear polygon, as [x, y, w, d].
+function largestRect(poly) {
+  const xs = [...new Set(poly.map((p) => p[0]))].sort((a, b) => a - b);
+  const ys = [...new Set(poly.map((p) => p[1]))].sort((a, b) => a - b);
+  const edges = edgesOf(poly);
+  let best = null;
+  for (let i = 0; i < xs.length; i++)
+    for (let j = i + 1; j < xs.length; j++)
+      for (let k = 0; k < ys.length; k++)
+        for (let l = k + 1; l < ys.length; l++) {
+          const area = (xs[j] - xs[i]) * (ys[l] - ys[k]);
+          if (best && area <= best.area) continue;
+          if (rectInEdges([xs[i], ys[k], xs[j], ys[l]], edges))
+            best = { area, r: [xs[i], ys[k], xs[j] - xs[i], ys[l] - ys[k]] };
+        }
+  return best ? best.r : null;
+}
 // Cut a rectilinear polygon into rectangles [x0,y0,x1,y1] (used to fill floors).
 function polyToRects(poly) {
   const es = edgesOf(poly).filter((e) => e.dir === 'v');
@@ -457,6 +474,7 @@ module.exports = {
   pointInPoly,
   pointInEdges,
   rectInPoly,
+  largestRect,
   rectInEdges,
   polyToRects,
   rectsOverlap,

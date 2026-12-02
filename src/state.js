@@ -214,7 +214,7 @@ function reduce(state, action) {
           ...room,
           stickers: room.stickers.map((x) => (x.id === s.id ? { ...x, isLocked: !s.isLocked } : x)),
         });
-      const patch = action.op === 'turn' ? { rotDeg: (s.rotDeg + 90) % 360 } : action.fields;
+      const patch = action.op === 'turn' ? { rotDeg: ((Math.floor(Math.round(s.rotDeg) / 90) + 1) * 90) % 360 } : action.fields;
       const result = moveItem(room, s.id, patch);
       if (!result)
         return say(

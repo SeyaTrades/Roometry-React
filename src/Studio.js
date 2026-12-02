@@ -377,7 +377,7 @@ export default function Studio() {
             type: 'item',
             op: 'coords',
             id: s.id,
-            fields: { xCm: s.xCm, yCm: s.yCm, elevCm: s.elevCm },
+            fields: { xCm: s.xCm, yCm: s.yCm, elevCm: s.elevCm, rotDeg: s.rotDeg },
           })
         }
         onList={() => open({ type: 'layers' })}

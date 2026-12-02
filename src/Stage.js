@@ -7,6 +7,7 @@ import {
   visible,
   projection,
   footprint,
+  turnOf,
   upper,
   snap,
   gap,
@@ -357,8 +358,10 @@ function objectBox(s, r, isPlan, wall, k, h) {
       y: s.yCm * k - height / 2,
       w,
       h: height,
+      iw: Math.max(10, i.wCm * k), // the piece itself, before it is turned
+      ih: Math.max(10, i.dCm * k),
       variant: upper(s) ? 'upper' : 'plan',
-      rotate: s.rotDeg,
+      rotate: turnOf(s),
       flip: s.flipX,
     };
   }
@@ -552,7 +555,8 @@ export default function Stage({
     [live, setLive] = useState(null),
     [edit, setEdit] = useState(null),
     [frozen, setFrozen] = useState(null),
-    [hover, setHover] = useState(null);
+    [hover, setHover] = useState(null),
+    [turning, setTurning] = useState(null);
   const drag = useRef(null),
     plane = useRef(null),
     handlesRef = useRef([]);
@@ -586,6 +590,21 @@ export default function Stage({
   );
   const picked = boxes.find((b) => b.s.id === selected);
   const makerOn = maker && isPlan && !readonly;
+  // The turn handle sits on the bottom-right corner of the selected piece.
+  const turnHandle =
+    picked && isPlan && !readonly && !makerOn && !pan && !picked.s.isLocked
+      ? (() => {
+          const t = (picked.rotate * Math.PI) / 180,
+            cx = picked.x + picked.w / 2,
+            cy = picked.y + picked.h / 2,
+            hx = picked.iw / 2,
+            hy = picked.ih / 2;
+          const x = cx + hx * Math.cos(t) - hy * Math.sin(t),
+            y = cy + hx * Math.sin(t) + hy * Math.cos(t);
+          const len = Math.hypot(x - cx, y - cy) || 1;
+          return { x: x + ((x - cx) / len) * 6, y: y + ((y - cy) / len) * 6, cx, cy };
+        })()
+      : null;
   const handles = makerOn ? makeHandles(shown, k) : [];
   handlesRef.current = handles;
   function zoomBy(factor) {
@@ -673,6 +692,23 @@ export default function Stage({
       x = n.locationX - left,
       y = n.locationY - top;
     if (makerOn) return startMaker(n, x, y);
+    if (turnHandle && Math.hypot(x - turnHandle.x, y - turnHandle.y) <= (Platform.OS === 'web' ? 16 : 24)) {
+      drag.current = {
+        kind: 'rotate',
+        px: n.pageX,
+        py: n.pageY,
+        x,
+        y,
+        cx: turnHandle.cx,
+        cy: turnHandle.cy,
+        s: picked.s,
+        a0: Math.atan2(y - turnHandle.cy, x - turnHandle.cx),
+        rot0: turnOf(picked.s),
+        moved: false,
+        pinch: touchDistance(n.touches),
+      };
+      return;
+    }
     const hits = boxes
       .filter((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)
       .reverse();
@@ -746,6 +782,20 @@ export default function Stage({
       dy = n.pageY - g.py;
     if (!g.moved && Math.hypot(dx, dy) < 3) return;
     g.moved = true;
+    if (g.kind === 'rotate') {
+      // turn to any whole degree, settling on square angles when close to one
+      const a = Math.atan2(g.y + dy - g.cy, g.x + dx - g.cx);
+      let deg = (((Math.round(g.rot0 + ((a - g.a0) * 180) / Math.PI) % 360) + 360) % 360);
+      const square = Math.round(deg / 90) * 90;
+      if (Math.abs(deg - square) <= 3) deg = square % 360;
+      const result = moveItem(room, g.s.id, { rotDeg: deg });
+      if (result) {
+        g.next = result.main;
+        setLive(result.stickers);
+      }
+      setTurning({ deg, blocked: !result });
+      return;
+    }
     if (g.kind === 'handle' || g.kind === 'wall') return dragWall(g, dx, dy);
     if (g.kind === 'opening') {
       const res = dragOpening(g.room, g.id, (g.x + dx) / g.k, (g.y + dy) / g.k);
@@ -790,6 +840,12 @@ export default function Stage({
     const g = drag.current;
     if (!g) return;
     drag.current = null;
+    if (g.kind === 'rotate') {
+      if (g.next && g.moved) onMove(g.next); // keeps the last angle that fitted
+      setLive(null);
+      setTurning(null);
+      return;
+    }
     if (g.kind === 'handle' || g.kind === 'wall' || g.kind === 'opening' || g.kind === 'camera') {
       if (g.moved && g.kind === 'opening' && g.drop)
         onPlan({ op: 'drag', id: g.id, x: g.drop[0], y: g.drop[1] });
@@ -867,9 +923,8 @@ export default function Stage({
           )}
           {boxes.map((b) => {
             const active = b.s.id === selected && !makerOn,
-              turned = isPlan && b.rotate % 180 !== 0,
-              iw = turned ? b.h : b.w,
-              ih = turned ? b.w : b.h;
+              iw = isPlan ? b.iw : b.w,
+              ih = isPlan ? b.ih : b.h;
             const opacity = makerOn ? 0.55 : !readonly && !active && b.far ? 0.58 : 1;
             return (
               <React.Fragment key={b.s.id}>
@@ -894,7 +949,8 @@ export default function Stage({
                   {active && (
                     <View
                       style={{
-                        ...fill,
+                        ...box((b.w - iw) / 2, (b.h - ih) / 2, iw, ih),
+                        transform: [{ rotate: (b.rotate || 0) + 'deg' }],
                         borderWidth: 2,
                         borderColor: b.s.isLocked ? C.amber : C.accent,
                         borderRadius: 3,
@@ -930,6 +986,41 @@ export default function Stage({
               </React.Fragment>
             );
           })}
+          {turnHandle && (
+            <View
+              pointerEvents="none"
+              style={{
+                ...box(turnHandle.x - 13, turnHandle.y - 13, 26, 26),
+                borderRadius: 13,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: turning ? C.accent : '#fff',
+                borderWidth: 2,
+                borderColor: C.accent,
+                boxShadow: '0px 1px 4px #0003',
+              }}
+            >
+              <Icon name="rotate-right" size={15} color={turning ? '#fff' : C.accent} />
+            </View>
+          )}
+          {turnHandle && turning && (
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                left: turnHandle.x + 16,
+                top: turnHandle.y - 12,
+                backgroundColor: turning.blocked ? C.warn : C.accent,
+                borderRadius: 8,
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+              }}
+            >
+              <T size={11} bold color="white">
+                {turning.blocked ? 'No room · ' + turning.deg + '°' : turning.deg + '°'}
+              </T>
+            </View>
+          )}
           {picked && !readonly && !makerOn && (
             <Rulers b={picked} room={r} plan={isPlan} w={w} h={h} k={k} unit={prefs.unit} wall={wall} active={active} />
           )}

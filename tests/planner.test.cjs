@@ -157,3 +157,26 @@ test('every catalog piece has its pictures and store links', () => {
   }
   assert.equal(new Set(items.map((i) => i.shapeKey)).size, items.length, 'every piece has its own artwork');
 });
+
+test('pieces turn to any degree and collide by their real turned shape', () => {
+  const P = require('../src/planner');
+  const r = { ...newRoom(), roomW: 400, roomD: 400 };
+  const a = { ...spawn(r, sofa, defaults), id: 'a', xCm: 200, yCm: 200, rotDeg: 0 };
+  // a 45 degree sofa needs a square box around it
+  const [w, d] = footprint({ ...a, rotDeg: 45 });
+  assert.ok(Math.abs(w - (180 + 88) * Math.SQRT1_2) < 0.01 && Math.abs(w - d) < 0.01);
+  // turning in the middle of the room works, and lands on any whole degree
+  const turned = P.moveItem({ ...r, stickers: [a] }, 'a', { rotDeg: 37 });
+  assert.equal(turned.main.rotDeg, 37);
+  // two turned pieces whose boxes overlap but whose shapes do not can stand side by side
+  const t1 = { ...a, id: 't1', xCm: 120, yCm: 120, rotDeg: 135 },
+    t2 = { ...a, id: 't2', xCm: 245, yCm: 245, rotDeg: 45 };
+  assert.ok(P.rectOf(t1)[2] > P.rectOf(t2)[0], 'their boxes overlap');
+  assert.ok(P.moveItem({ ...r, stickers: [t1, t2] }, 't2', { xCm: 245, yCm: 245, rotDeg: 135 }));
+  // ...but not when they really touch
+  assert.equal(P.moveItem({ ...r, stickers: [t1, t2] }, 't2', { xCm: 160, yCm: 160 }), null);
+  // a sofa turned against a wall is nudged off it, staying on the floor
+  const wall = { ...a, id: 'w', yCm: 44 };
+  const off = P.moveItem({ ...r, stickers: [wall] }, 'w', { rotDeg: 30 });
+  assert.ok(off.main.yCm > 44 && P.pieceInFloor(r, off.main));
+});

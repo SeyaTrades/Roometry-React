@@ -148,8 +148,85 @@ function newRoom(studio = studios[0], title = 'Untitled Room', userId = 'guest')
   };
 }
 const defaults = { unit: 'metric', snapOn: true, showGrid: true, switchRule: 'ask' };
-const footprint = (s, i = byId(s.itemId)) =>
-  s.rotDeg % 180 === 0 ? [i.wCm, i.dCm] : [i.dCm, i.wCm];
+// Pieces turn to any whole degree. The floor sees the box around a turned piece.
+const turnOf = (s) => (((Math.round(s.rotDeg || 0) % 360) + 360) % 360);
+const square = (s) => turnOf(s) % 90 === 0;
+function footprint(s, i = byId(s.itemId)) {
+  const a = turnOf(s);
+  if (a % 180 === 0) return [i.wCm, i.dCm];
+  if (a % 90 === 0) return [i.dCm, i.wCm];
+  const r = (a * Math.PI) / 180,
+    c = Math.abs(Math.cos(r)),
+    n = Math.abs(Math.sin(r));
+  return [i.wCm * c + i.dCm * n, i.wCm * n + i.dCm * c];
+}
+// The four corners of a piece as it stands, turned about its centre.
+function cornersOf(s, i = byId(s.itemId)) {
+  const r = (turnOf(s) * Math.PI) / 180,
+    c = Math.cos(r),
+    n = Math.sin(r),
+    hw = i.wCm / 2,
+    hd = i.dCm / 2;
+  return [
+    [-hw, -hd],
+    [hw, -hd],
+    [hw, hd],
+    [-hw, hd],
+  ].map(([x, y]) => [s.xCm + x * c - y * n, s.yCm + x * n + y * c]);
+}
+// Do two turned rectangles overlap by more than a sliver? (separating axis test)
+function cornersOverlap(A, B) {
+  for (const P of [A, B])
+    for (let k = 0; k < 2; k++) {
+      let ax = P[k + 1][0] - P[k][0],
+        ay = P[k + 1][1] - P[k][1];
+      const len = Math.hypot(ax, ay) || 1;
+      ax /= len;
+      ay /= len;
+      const a = A.map(([x, y]) => x * ax + y * ay),
+        b = B.map(([x, y]) => x * ax + y * ay);
+      if (Math.min(Math.max(...a), Math.max(...b)) - Math.max(Math.min(...a), Math.min(...b)) <= 0.5)
+        return false;
+    }
+  return true;
+}
+// Is a point well inside a convex corner loop?
+function insideCorners([px, py], P) {
+  let sign = 0;
+  for (let k = 0; k < P.length; k++) {
+    const [x0, y0] = P[k],
+      [x1, y1] = P[(k + 1) % P.length];
+    const cross = (x1 - x0) * (py - y0) - (y1 - y0) * (px - x0);
+    if (Math.abs(cross) < 1) return false;
+    if (sign && Math.sign(cross) !== sign) return false;
+    sign = Math.sign(cross);
+  }
+  return true;
+}
+// Does a piece, turned however it is, stand on the floor?
+function pieceInFloor(room, s) {
+  const r = rectOf(s);
+  if (rectInFloor(room, r)) return true;
+  const lay = layoutOf(room);
+  if (square(s) || lay.plain) return false;
+  const pts = cornersOf(s);
+  return lay.edges.some(
+    (edges) =>
+      pts.every((p) => geo.pointInEdges(p, edges)) &&
+      !edges.some((e) =>
+        (e.dir === 'h'
+          ? [
+              [e.lo, e.coord],
+              [e.hi, e.coord],
+            ]
+          : [
+              [e.coord, e.lo],
+              [e.coord, e.hi],
+            ]
+        ).some((v) => insideCorners(v, pts)),
+      ),
+  );
+}
 const rectOf = (s) => {
   const [w, d] = footprint(s);
   return [s.xCm - w / 2, s.yCm - d / 2, s.xCm + w / 2, s.yCm + d / 2];
@@ -209,16 +286,21 @@ const overlapArea = (a, b) => {
     h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
   return w > 0.5 && h > 0.5 ? w * h : 0;
 };
+// Floor area two pieces share (none when turned pieces only look close).
+const shared = (s, o) => {
+  const a = overlapArea(rectOf(s), rectOf(o));
+  return a && (square(s) && square(o) ? true : cornersOverlap(cornersOf(s), cornersOf(o))) ? a : 0;
+};
 const MIN_SUPPORT = 0.6; // share of a piece that must sit on what carries it
 
 function placement(room, s, others, fixed = false) {
   const i = byId(s.itemId),
     r = rectOf(s);
-  if (!rectInFloor(room, r)) return { ok: false, reason: 'outside' };
+  if (!pieceInFloor(room, s)) return { ok: false, reason: 'outside' };
   if (i.zone === 'rug') return { ok: true, elev: s.elevCm, onId: null };
   const area = (r[2] - r[0]) * (r[3] - r[1]);
   const hits = others
-    .map((o) => ({ o, oi: byId(o.itemId), a: overlapArea(r, rectOf(o)) }))
+    .map((o) => ({ o, oi: byId(o.itemId), a: shared(s, o) }))
     .filter((h) => h.a > 0 && h.oi.zone !== 'rug');
   let elev = s.elevCm,
     onId = fixed ? s.onId || null : null;
@@ -276,7 +358,7 @@ function restack(room) {
     stickers = stickers.map((s) => {
       if (!s.onId) return s;
       const p = map.get(s.onId);
-      const share = p ? overlapArea(rectOf(s), rectOf(p)) : 0;
+      const share = p ? shared(s, p) : 0;
       const area = (footprint(s)[0] * footprint(s)[1]) | 0;
       if (!p || share < MIN_SUPPORT * area) {
         changed = true;
@@ -555,7 +637,9 @@ const walls = ['N', 'E', 'S', 'W'];
 function projection(s, r, wall) {
   const i = byId(s.itemId);
   const index = walls.indexOf(wall);
-  const rel = (s.rotDeg - index * 90 + 360) % 360;
+  const exact = (turnOf(s) - index * 90 + 360) % 360,
+    rel = (Math.round(exact / 90) * 90) % 360,
+    t = (exact * Math.PI) / 180;
   const side = rel === 90 || rel === 270;
   const face = side ? 'side' : rel === 180 ? 'back' : 'front';
   return {
@@ -563,7 +647,7 @@ function projection(s, r, wall) {
     depth: [s.yCm, r.roomW - s.xCm, r.roomD - s.yCm, s.xCm][index],
     span: index % 2 ? r.roomD : r.roomW,
     maxDepth: index % 2 ? r.roomW : r.roomD,
-    w: side ? i.dCm : i.wCm,
+    w: i.wCm * Math.abs(Math.cos(t)) + i.dCm * Math.abs(Math.sin(t)),
     face: i.views.includes(face) ? face : 'front',
     flip: rel === 90 ? !s.flipX : s.flipX,
   };
@@ -984,6 +1068,9 @@ module.exports = {
   newRoom,
   defaults,
   footprint,
+  cornersOf,
+  turnOf,
+  pieceInFloor,
   constrain,
   resize,
   spawn,

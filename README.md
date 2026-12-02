@@ -1,6 +1,6 @@
 # Roometry (React)
 
-[Open the room planner](https://roometry-react.vercel.app) · [Flutter version](https://github.com/SeyaTrades/Roometry-Flutter)
+[Open the room planner](https://seyatrades.github.io/Roometry-React/) · [Flutter version](https://github.com/SeyaTrades/Roometry-Flutter)
 
 Will a sofa fit next to your table? Pick a room in **Studio**, tap a piece of furniture, and drag it into place. Switch from **Top Plan** to **Wall** to see how it looks from the side. The total at the top uses sample prices in pesos. The catalog has 100 pieces; the IKEA Philippines links and prices were checked on 30 Nov 2026 (see `CATALOG_CHECK.md`), and the other stores' prices are samples.
 
@@ -21,4 +21,12 @@ Use `npm start` to run it with Expo Go for SDK 58. Run `npm test` to check the r
 
 ## Update the website
 
-The website runs on Vercel from this repo. `vercel.json` tells Vercel to run `npx expo export --platform web` and publish the `dist` folder, so every push to `main` updates the site. To set it up, import this repo at [vercel.com/new](https://vercel.com/new) and keep the settings it reads from `vercel.json`.
+The website is served by GitHub Pages from this repo's `gh-pages` branch. To publish a new version, build the web app for the `/Roometry-React` address and put the `dist` folder on that branch. In PowerShell:
+
+```powershell
+Set-Content app.config.js "module.exports = ({ config }) => ({ ...config, experiments: { ...config.experiments, baseUrl: '/Roometry-React' } });"
+npx expo export --platform web
+Remove-Item app.config.js
+```
+
+Then copy everything in `dist` to the `gh-pages` branch, keeping its `.nojekyll` file and `licenses` folder, and push. (`vercel.json` is kept in case you move the site to Vercel.)

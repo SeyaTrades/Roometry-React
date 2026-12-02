@@ -20,7 +20,7 @@ const {
 } = require('../src/planner');
 const { initialState, reduce, owned, feed } = require('../src/state');
 const sofa = byId('itm_sofa');
-const user = { id: 'usr_demo@veneer.app', email: 'demo@veneer.app', name: 'demo' };
+const user = { id: 'usr_demo@veneer.app', email: 'demo@roometry.app', name: 'demo' };
 
 test('all source catalog entries, listings and lookbook shopping totals are present', () => {
   assert.equal(studios.length, 5);

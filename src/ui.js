@@ -52,7 +52,7 @@ export function T({ children, size = 14, bold = false, color = C.ink, style, ...
   return (
     <Text
       {...props}
-      style={[{ color, fontSize: size, fontFamily: bold ? 'VeneerBold' : 'VeneerRegular' }, style]}
+      style={[{ color, fontSize: size, fontFamily: bold ? 'RoometryBold' : 'RoometryRegular' }, style]}
     >
       {children}
     </Text>
@@ -64,7 +64,7 @@ export function Icon({ name, size = 18, color = C.ink }) {
       accessible={false}
       allowFontScaling={false}
       style={{
-        fontFamily: 'VeneerIcons',
+        fontFamily: 'RoometryIcons',
         fontSize: size,
         color,
         lineHeight: size + 1,

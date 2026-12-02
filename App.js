@@ -179,9 +179,9 @@ function Shell() {
 }
 export default function App() {
   const [loaded, error] = useFonts({
-    VeneerRegular: require('./assets/roboto-regular.ttf'),
-    VeneerBold: require('./assets/roboto-bold.ttf'),
-    VeneerIcons: require('./assets/material-icons.otf'),
+    RoometryRegular: require('./assets/roboto-regular.ttf'),
+    RoometryBold: require('./assets/roboto-bold.ttf'),
+    RoometryIcons: require('./assets/material-icons.otf'),
   });
   return (
     <SafeAreaProvider>

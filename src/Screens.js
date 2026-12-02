@@ -331,7 +331,7 @@ export function Storage() {
     </View>
   );
 }
-const demo = { id: 'usr_demo@veneer.app', name: 'demo', email: 'demo@veneer.app' };
+const demo = { id: 'usr_demo@veneer.app', name: 'demo', email: 'demo@roometry.app' };
 export function Account() {
   const { state, send, go, notify } = useApp(),
     ui = useLayout(),
@@ -410,7 +410,7 @@ export function Account() {
         ) : (
           <View style={{ ...card, padding: 20, gap: 10 }}>
             <T size={20} bold>
-              {signUp ? 'Create Account' : 'Sign In to Veneer'}
+              {signUp ? 'Create Account' : 'Sign In to Roometry'}
             </T>
             <T color={C.muted} size={12}>
               Your rooms stay on this device. Use the demo account to try saving one.

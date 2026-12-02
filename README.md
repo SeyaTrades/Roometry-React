@@ -1,4 +1,4 @@
-# Veneer Room Planner
+# Roometry Room Planner
 
 [Open the room planner](https://veneer-react-native.vercel.app) · [Flutter version](https://github.com/SeyaTrades/veneer-flutter)
 
@@ -10,7 +10,7 @@ If you want a room to start with, open **Discover → Lookbooks** and tap **Remi
 
 ## Run it on your computer
 
-Veneer uses React Native and Expo. Install Node.js 24.3 or later in the 24.x series, then run these commands in the project folder.
+Roometry uses React Native and Expo. Install Node.js 24.3 or later in the 24.x series, then run these commands in the project folder.
 
 ```sh
 npm ci

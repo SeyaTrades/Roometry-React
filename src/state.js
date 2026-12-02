@@ -142,7 +142,10 @@ function plan(state, a) {
     }
     case 'drag': {
       const r = dragOpening(room, a.id, a.x, a.y);
-      return r ? withOpenings(r.openings, { kind: 'opening', id: a.id }) : state;
+      if (!r) return state;
+      // A door dropped in open floor brings a new wall with it.
+      if (r.spaces) return commit({ spaces: r.spaces, openings: r.openings }, () => ({ kind: 'opening', id: a.id }));
+      return withOpenings(r.openings, { kind: 'opening', id: a.id });
     }
     case 'remove':
       return withOpenings(removeOpening(room, a.id).openings, null);

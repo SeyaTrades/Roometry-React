@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Pressable, ScrollView } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Pressable, ScrollView, Animated } from 'react-native';
 import {
   items,
   studios,
@@ -28,7 +28,33 @@ export default function Studio() {
     studio = studioOf(r);
   const [cat, setCat] = useState('All'),
     [roomOnly, setRoomOnly] = useState(false),
-    [tray, setTray] = useState(true);
+    // Phones: the catalog is a sheet that sits 'down' (a bar), in the 'mid'dle, or 'up'.
+    [sheet, setSheet] = useState('mid'),
+    [region, setRegion] = useState(0);
+  const sheetH = useRef(new Animated.Value(0)).current,
+    measured = useRef(false),
+    scrollY = useRef(0),
+    touch = useRef(null);
+  // web touch events keep the position on the touch itself, native ones on the event too
+  const touchY = (e) => e.nativeEvent.touches?.[0]?.pageY ?? e.nativeEvent.pageY;
+  const lower = () => setSheet((s) => (s === 'up' ? 'mid' : 'down'));
+  const raise = () => setSheet((s) => (s === 'down' ? 'mid' : 'up'));
+  const grab = useRef(0);
+  const handlePan = {
+    panHandlers: {
+      onStartShouldSetResponder: () => true,
+      onResponderTerminationRequest: () => false,
+      onResponderGrant: (e) => {
+        grab.current = e.nativeEvent.pageY;
+      },
+      onResponderRelease: (e) => {
+        const dy = e.nativeEvent.pageY - grab.current;
+        if (dy < -25) raise();
+        else if (dy > 25) lower();
+        else setSheet((s) => (s === 'down' ? 'mid' : 'down')); // a tap opens or closes it
+      },
+    },
+  };
   const [level, setLevel] = useState('All'),
     [full, setFull] = useState(false),
     [side, setSide] = useState('Catalog'),
@@ -40,7 +66,10 @@ export default function Studio() {
     item = picked && byId(picked.itemId),
     est = shopping(r).split;
   const view = (fields) => send({ type: 'view', fields });
-  const place = (i) => send({ type: 'drop', item: i });
+  const place = (i) => {
+    send({ type: 'drop', item: i });
+    if (!ui.wide) setSheet('down'); // get the catalog out of the way to position the piece
+  };
   const chooseStudio = (id) => {
     if (id === r.studioId) return;
     const latest = owned(state).find((s) => s.studioId === id);
@@ -221,9 +250,9 @@ export default function Studio() {
       {!ui.wide && (
         <Btn
           small
-          icon={tray ? 'keyboard-arrow-down' : 'add-box'}
-          label={tray ? 'Expand' : 'Catalog'}
-          onPress={() => setTray(!tray)}
+          icon={sheet !== 'down' ? 'keyboard-arrow-down' : 'add-box'}
+          label={sheet !== 'down' ? 'Expand' : 'Catalog'}
+          onPress={() => setSheet(sheet !== 'down' ? 'down' : 'mid')}
         />
       )}
     </>
@@ -324,10 +353,7 @@ export default function Studio() {
           borderRadius: 10,
           overflow: 'hidden',
         },
-        ui.wide || !tray
-          ? { flex: 1, minHeight: 0 }
-          : // leave the catalog at least one row of furniture, also while the action strip shows
-            { height: clamp(ui.height * 0.44 - (strip ? 70 : 0), 210, 480) },
+        { flex: 1, minHeight: 0 },
       ]}
     >
       <Stage
@@ -400,6 +426,30 @@ export default function Studio() {
         columns={(w) => clamp(Math.floor(w / 96), 3, 6)}
         pad={ui.pad}
         empty="No items match this filter"
+        scrollProps={
+          ui.wide
+            ? undefined
+            : {
+                // scrolling the items slides the sheet up; pulling down at the top slides it down
+                onScroll: (e) => {
+                  const y = e.nativeEvent.contentOffset.y,
+                    prev = scrollY.current;
+                  scrollY.current = y;
+                  // only real scrolling down the list raises it (not the list resizing)
+                  if (y > 30 && y - prev > 4) setSheet((s) => (s === 'mid' ? 'up' : s));
+                },
+                onTouchStart: (e) => {
+                  touch.current = { y: touchY(e), top: scrollY.current <= 2 };
+                },
+                onTouchMove: (e) => {
+                  const t = touch.current;
+                  if (t && t.top && touchY(e) - t.y > 45) {
+                    touch.current = null;
+                    lower();
+                  }
+                },
+              }
+        }
         render={(i) => (
           <View style={{ ...card, borderRadius: 10, aspectRatio: 0.86, overflow: 'hidden' }}>
             <Pressable
@@ -468,6 +518,21 @@ export default function Studio() {
       )}
     </View>
   );
+  // Heights of the catalog sheet inside the area below the toolbar.
+  const sheetTarget =
+    sheet === 'down' ? 52 : sheet === 'up' ? Math.max(200, region - (strip ? 220 : 120)) : Math.max(200, Math.round(region * 0.5));
+  useEffect(() => {
+    if (ui.wide || !region) return;
+    if (!measured.current) {
+      measured.current = true;
+      sheetH.setValue(sheetTarget);
+      return;
+    }
+    Animated.timing(sheetH, { toValue: sheetTarget, duration: 220, useNativeDriver: false }).start();
+  }, [sheetTarget, region, ui.wide]);
+  useEffect(() => {
+    if (maker) setSheet((s) => (s === 'down' ? 'mid' : s));
+  }, [maker]);
   if (ui.wide)
     return (
       <View style={{ flex: 1 }}>
@@ -496,25 +561,46 @@ export default function Studio() {
     <View style={{ flex: 1 }}>
       {head}
       {tools}
-      {stage}
-      {strip}
-      {tray ? (
-        maker ? (
-          <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ padding: ui.pad }}>
-            <FloorPlan preview={preview} />
-          </ScrollView>
-        ) : (
-          catalog
-        )
-      ) : (
-        <View style={{ padding: 8, backgroundColor: C.surface }}>
-          <Btn
-            label={'Open Furniture Catalog (' + items.length + ')'}
-            icon="keyboard-arrow-up"
-            onPress={() => setTray(true)}
-          />
-        </View>
-      )}
+      <View style={{ flex: 1, minHeight: 0 }} onLayout={(e) => setRegion(e.nativeEvent.layout.height)}>
+        {stage}
+        {strip}
+        <Animated.View
+          style={{
+            height: sheetH,
+            overflow: 'hidden',
+            backgroundColor: C.bg,
+            borderTopWidth: 1,
+            borderColor: C.line,
+            borderTopLeftRadius: 14,
+            borderTopRightRadius: 14,
+          }}
+        >
+          <View
+            {...handlePan.panHandlers}
+            accessibilityRole="button"
+            accessibilityLabel={sheet === 'down' ? 'Show the catalog' : 'Hide the catalog'}
+            style={[{ alignItems: 'center', paddingTop: 7, paddingBottom: sheet === 'down' ? 0 : 3 }, { cursor: 'grab' }]}
+          >
+            <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: '#c9c6bd' }} />
+            {sheet === 'down' && (
+              <View style={{ ...row, paddingTop: 6 }}>
+                <Icon name="keyboard-arrow-up" size={18} color={C.accent} />
+                <T size={13} bold color={C.accent}>
+                  {maker ? 'Floor Plan Maker' : 'Furniture Catalog · ' + items.length + ' items'}
+                </T>
+              </View>
+            )}
+          </View>
+          {sheet !== 'down' &&
+            (maker ? (
+              <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ padding: ui.pad }}>
+                <FloorPlan preview={preview} />
+              </ScrollView>
+            ) : (
+              catalog
+            ))}
+        </Animated.View>
+      </View>
     </View>
   );
 }

@@ -475,3 +475,43 @@ test('a door can be cut through the wall two rooms share, and moved along it', (
   // a single room has nothing to link
   assert.match(plan({ ...initialState(), room: blank() }, { op: 'link', s: 0 }).notice.text, /shared wall/);
 });
+
+test('a door dropped in open floor puts up a wall there with the door in it', () => {
+  // the plan from the screenshot: a main room, a strip along the top and a narrow second room
+  const poly = [[0, 0], [615, 0], [615, 85], [545, 85], [545, 400], [478, 400], [478, 85], [410, 85], [410, 400], [0, 400]];
+  let s = { ...initialState(), room: { ...newRoom(), roomW: 615, roomD: 400, spaces: [{ id: 'main', name: 'Main Room', poly }] } };
+  assert.equal(geo.layoutProblem(layoutOf(s.room).polys), null);
+  s = reduce(s, { type: 'drop', item: byId('itm_sofa') });
+  s = plan(s, { op: 'add', kind: 'door' });
+  const id = s.pick.id;
+  // drop it in the strip just before the second room: it lines up with that room's wall at x = 478
+  s = plan(s, { op: 'drag', id, x: 470, y: 40 });
+  const lay = layoutOf(s.room);
+  assert.equal(lay.spaces.length, 2, 'the strip is split off with a new wall');
+  const door = lay.openings.find((o) => o.id === id);
+  assert.deepEqual([door.dir, door.x], ['v', 478]);
+  assert.ok(door.y > 0 && door.y < 85);
+  assert.ok(door.w <= 75 && door.w >= geo.MIN_OPENING, 'the door shrinks to fit the 85 cm opening');
+  assert.ok(lay.polys.every((p) => geo.wallOf([p], door)), 'both sides see the door');
+  assert.equal(geo.layoutProblem(lay.polys), null);
+  assert.deepEqual([s.room.roomW, s.room.roomD], [615, 400]);
+  assert.equal(s.room.stickers.length, 1);
+  // the furniture stays where it was and the main room keeps its name
+  assert.equal(lay.spaces[0].name, 'Main Room');
+  // a door dropped right next to a wall still goes on that wall, without a new one
+  s = plan(s, { op: 'add', kind: 'door' });
+  const second = s.pick.id;
+  s = plan(s, { op: 'drag', id: second, x: 200, y: 392 });
+  const after = layoutOf(s.room);
+  assert.equal(after.spaces.length, 2);
+  assert.deepEqual([after.openings.find((o) => o.id === second).dir, after.openings.find((o) => o.id === second).y], ['h', 400]);
+  // windows never make walls: in open floor they go to the nearest wall
+  s = plan(s, { op: 'add', kind: 'window' });
+  const win = s.pick.id;
+  s = plan(s, { op: 'drag', id: win, x: 200, y: 200 });
+  assert.equal(layoutOf(s.room).spaces.length, 2);
+  assert.ok(geo.wallOf(layoutOf(s.room).polys, layoutOf(s.room).openings.find((o) => o.id === win)));
+  // Reset Floor Plan takes the new wall away again
+  s = plan(s, { op: 'reset' });
+  assert.equal(s.room.spaces, undefined);
+});

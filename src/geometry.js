@@ -351,7 +351,71 @@ function nearestWall(polys, px, py, w) {
   if (!best) return null;
   const { e, width } = best;
   const c = clampN(best.along, e.lo + width / 2, e.hi - width / 2);
-  return { s: best.s, e, dir: e.dir, along: c, line: e.coord, w: width };
+  return { s: best.s, e, dir: e.dir, along: c, line: e.coord, w: width, dist: best.dist };
+}
+// The straight line across the floor through (px, py), wall to wall: dir 'v' runs north to
+// south at x = px, 'h' west to east at y = py. Null when it would run along an existing wall.
+function chordThrough(poly, px, py, dir) {
+  const es = edgesOf(poly);
+  const across = dir === 'v' ? 'h' : 'v';
+  const pos = dir === 'v' ? px : py,
+    at = dir === 'v' ? py : px;
+  let lo = -Infinity,
+    hi = Infinity;
+  for (const e of es) {
+    if (e.dir !== across || pos < e.lo - EPS || pos > e.hi + EPS) continue;
+    if (e.coord <= at + EPS && e.coord > lo) lo = e.coord;
+    if (e.coord >= at - EPS && e.coord < hi) hi = e.coord;
+  }
+  if (!isFinite(lo) || !isFinite(hi) || hi - lo < EPS) return null;
+  if (es.some((e) => e.dir === dir && Math.abs(e.coord - pos) < EPS && Math.min(e.hi, hi) - Math.max(e.lo, lo) > EPS))
+    return null;
+  const mid = dir === 'v' ? [pos, (lo + hi) / 2] : [(lo + hi) / 2, pos];
+  if (!pointInPoly(mid, poly)) return null;
+  return {
+    dir,
+    line: pos,
+    lo,
+    hi,
+    len: hi - lo,
+    a: dir === 'v' ? [pos, lo] : [lo, pos],
+    b: dir === 'v' ? [pos, hi] : [hi, pos],
+  };
+}
+// Cut a polygon in two along a straight line between two points on its outline.
+function splitPoly(poly, a, b) {
+  const same = (p, q) => Math.abs(p[0] - q[0]) < EPS && Math.abs(p[1] - q[1]) < EPS;
+  const insert = (pts, p) => {
+    if (pts.some((q) => same(q, p))) return pts;
+    for (let k = 0; k < pts.length; k++) {
+      const q = pts[k],
+        r = pts[(k + 1) % pts.length];
+      const onH =
+        Math.abs(q[1] - r[1]) < EPS && Math.abs(p[1] - q[1]) < EPS && p[0] >= Math.min(q[0], r[0]) - EPS && p[0] <= Math.max(q[0], r[0]) + EPS;
+      const onV =
+        Math.abs(q[0] - r[0]) < EPS && Math.abs(p[0] - q[0]) < EPS && p[1] >= Math.min(q[1], r[1]) - EPS && p[1] <= Math.max(q[1], r[1]) + EPS;
+      if (onH || onV) return [...pts.slice(0, k + 1), p, ...pts.slice(k + 1)];
+    }
+    return null;
+  };
+  let pts = insert(poly.map((p) => [p[0], p[1]]), a);
+  if (!pts) return null;
+  pts = insert(pts, b);
+  if (!pts) return null;
+  const n = pts.length,
+    ia = pts.findIndex((q) => same(q, a)),
+    ib = pts.findIndex((q) => same(q, b));
+  const walk = (from, to) => {
+    const out = [];
+    for (let k = from; ; k = (k + 1) % n) {
+      out.push(pts[k]);
+      if (k === to) break;
+    }
+    return out;
+  };
+  const one = tidy(walk(ia, ib)),
+    two = tidy(walk(ib, ia));
+  return one.length >= 4 && two.length >= 4 ? [one, two] : null;
 }
 // Closest free position for an opening along the wall it sits on.
 function freeAlong(o, e, others, step = 5) {
@@ -475,6 +539,8 @@ module.exports = {
   pointInEdges,
   rectInPoly,
   largestRect,
+  chordThrough,
+  splitPoly,
   rectInEdges,
   polyToRects,
   rectsOverlap,

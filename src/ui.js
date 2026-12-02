@@ -366,7 +366,7 @@ export function Menu({ anchor, options, selected, choose, close }) {
 // A wrapping grid of equal cells. The width is measured on the content itself, so a
 // scrollbar can never push the last column onto its own row, and `maxWidth` keeps wide
 // screens from stretching the cells.
-export function Grid({ data, columns, gap = 8, pad = 12, render, empty, maxWidth }) {
+export function Grid({ data, columns, gap = 8, pad = 12, render, empty, maxWidth, scrollProps }) {
   const [width, setWidth] = useState(0);
   const cols = typeof columns === 'function' ? columns(width) : columns;
   const cell = Math.max(1, (width - 2 * pad - (cols - 1) * gap - 0.5) / cols);
@@ -377,7 +377,7 @@ export function Grid({ data, columns, gap = 8, pad = 12, render, empty, maxWidth
           <T color={C.muted}>{empty}</T>
         </View>
       ) : (
-        <ScrollView keyboardShouldPersistTaps="handled">
+        <ScrollView keyboardShouldPersistTaps="handled" scrollEventThrottle={16} {...scrollProps}>
           <View
             onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
             style={{

@@ -752,7 +752,7 @@ export default function Stage({
       if (res) {
         g.drop = [(g.x + dx) / g.k, (g.y + dy) / g.k];
         const lay = layoutOf(g.room);
-        setEdit({ room: previewRoom(g.room, { spaces: lay.spaces, openings: res.openings }), guide: null, blocked: null });
+        setEdit({ room: previewRoom(g.room, { spaces: res.spaces || lay.spaces, openings: res.openings }), guide: null, blocked: null });
       }
       return;
     }

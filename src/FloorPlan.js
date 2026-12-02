@@ -128,7 +128,9 @@ export default function FloorPlan({ preview }) {
         <Btn small kind="text" icon="delete-outline" label="Remove" color={C.warn} onPress={() => plan({ op: 'remove', id: opening.id })} />
       </View>
       <T size={11} color={C.muted}>
-        Drag it along the wall, or onto another wall, to move it.
+        {opening.kind === 'window'
+          ? 'Drag it along the wall, or onto another wall, to move it.'
+          : 'Drag it along a wall or onto another wall, or drop it in an open part of the room to put up a wall there with the door in it.'}
       </T>
     </Section>
   );

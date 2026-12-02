@@ -902,16 +902,66 @@ function setOpening(room, id, fields) {
   }
   return { openings: lay.openings.map((x) => (x.id === id ? next : x)) };
 }
-// Where an opening dragged to (x, y) in the plan would land, or null.
+const WALL_SNAP = 20; // a door dropped this close to a wall goes on that wall
+// Where an opening dragged to (x, y) in the plan would land, or null. Dropped on a wall it
+// slides along that wall; a door or gap dropped in an open part of the floor puts up a wall
+// across the room there, with the door in it, and splits that floor into two spaces.
 function dragOpening(room, id, x, y) {
   const lay = layoutOf(room);
   const o = lay.openings.find((q) => q.id === id);
   if (!o) return null;
+  const others = lay.openings.filter((q) => q.id !== id);
   const near = geo.nearestWall(lay.polys, x, y, o.w);
-  if (!near) return null;
-  const moved = geo.withAlong({ ...o, dir: near.dir, w: near.w }, near.along, near.line);
-  const placed = geo.freeAlong(moved, near.e, lay.openings.filter((q) => q.id !== id));
-  return placed ? { opening: placed, openings: lay.openings.map((q) => (q.id === id ? placed : q)) } : null;
+  const onWall = () => {
+    if (!near) return null;
+    const moved = geo.withAlong({ ...o, dir: near.dir, w: near.w }, near.along, near.line);
+    const placed = geo.freeAlong(moved, near.e, others);
+    return placed ? { opening: placed, openings: lay.openings.map((q) => (q.id === id ? placed : q)) } : null;
+  };
+  if (near && near.dist <= WALL_SNAP) return onWall();
+  return (o.kind !== 'window' && wallAcross(room, o, x, y)) || onWall();
+}
+// A new wall across the floor at (x, y) holding the opening: along the shorter line across,
+// lined up with a nearby wall or corner when one is within 30 cm.
+function wallAcross(room, o, x, y) {
+  const lay = layoutOf(room);
+  const s = lay.polys.findIndex((p) => geo.pointInPoly([x, y], p));
+  if (s < 0) return null;
+  const poly = lay.polys[s];
+  const near = (v, values) => {
+    let best = null;
+    for (const c of values) if (Math.abs(c - v) <= 30 && (best === null || Math.abs(c - v) < Math.abs(best - v))) best = c;
+    return best === null ? Math.round(v / 5) * 5 : best;
+  };
+  const cx = near(x, poly.map((p) => p[0])),
+    cy = near(y, poly.map((p) => p[1]));
+  const lines = [
+    geo.chordThrough(poly, cx, y, 'v') || geo.chordThrough(poly, Math.round(x / 5) * 5, y, 'v'),
+    geo.chordThrough(poly, x, cy, 'h') || geo.chordThrough(poly, x, Math.round(y / 5) * 5, 'h'),
+  ]
+    .filter(Boolean)
+    .sort((a, b) => a.len - b.len);
+  const others = lay.openings.filter((q) => q.id !== o.id);
+  for (const c of lines) {
+    if (c.len < geo.MIN_OPENING + 10) continue;
+    const parts = geo.splitPoly(poly, c.a, c.b);
+    if (!parts) continue;
+    const [big, small] = geo.polyArea(parts[0]) >= geo.polyArea(parts[1]) ? parts : [parts[1], parts[0]];
+    const polys = lay.polys.map((p, i) => (i === s ? big : p)).concat([small]);
+    if (geo.layoutProblem(polys)) continue;
+    const w = Math.min(o.w, c.len - 10);
+    const along = clamp(c.dir === 'v' ? y : x, c.lo + w / 2, c.hi - w / 2);
+    const door = geo.withAlong({ ...o, dir: c.dir, w }, along, c.line);
+    const rest = geo.reconcileOpenings(polys, others).openings;
+    if (geo.clash(door, rest)) continue;
+    let n = lay.spaces.length + 1;
+    while (lay.spaces.some((sp) => sp.name === 'Space ' + n)) n++;
+    const spaces = lay.spaces
+      .map((sp, i) => (i === s ? { ...sp, poly: big } : sp))
+      .concat([{ id: uid('sp'), name: 'Space ' + n, poly: small }]);
+    return { opening: door, openings: [...rest, door], spaces };
+  }
+  return null;
 }
 function removeOpening(room, id) {
   return { openings: layoutOf(room).openings.filter((o) => o.id !== id) };

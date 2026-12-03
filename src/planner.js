@@ -91,6 +91,18 @@ function wallPieces(room) {
       if (b - hi > geo.EPS) rest.push([hi, b]);
       return rest;
     });
+  // A corner that sits on another space's wall (where an attached space meets the room)
+  // is not an outside corner, so the wall stops there instead of poking into the room.
+  const onOther = (s, x, y) =>
+    lay.edges.some(
+      (others, q) =>
+        q !== s &&
+        others.some((f) =>
+          f.dir === 'h'
+            ? Math.abs(y - f.coord) < geo.EPS && x >= f.lo - geo.EPS && x <= f.hi + geo.EPS
+            : Math.abs(x - f.coord) < geo.EPS && y >= f.lo - geo.EPS && y <= f.hi + geo.EPS,
+        ),
+    );
   const out = [];
   lay.edges.forEach((es, s) =>
     es.forEach((e) => {
@@ -100,7 +112,12 @@ function wallPieces(room) {
       lay.edges.forEach((others, q) => {
         if (q !== s) for (const f of others) if (meets(e, f)) open = cut(open, f);
       });
-      for (const [lo, hi] of spans) out.push({ s, e, lo, hi, open });
+      const startAtLo = (e.dir === 'h' ? e.ux : e.uy) > 0;
+      const corner = (at) => (e.dir === 'h' ? onOther(s, at, e.coord) : onOther(s, e.coord, at));
+      const capLo = (startAtLo ? e.startConvex : e.endConvex) && !corner(e.lo),
+        capHi = (startAtLo ? e.endConvex : e.startConvex) && !corner(e.hi);
+      for (const [lo, hi] of spans)
+        out.push({ s, e, lo, hi, open, capLo: capLo && lo <= e.lo + geo.EPS, capHi: capHi && hi >= e.hi - geo.EPS });
     }),
   );
   pieceCache.set(lay, out);
@@ -433,20 +450,45 @@ function moveItem(room, id, patch) {
     }
     return updates;
   };
-  const tries = [patch];
-  if (patch.xCm !== undefined && patch.yCm !== undefined) {
-    tries.push({ ...patch, yCm: s.yCm }, { ...patch, xCm: s.xCm });
-  }
-  for (const change of tries) {
-    const updates = attempt(change);
-    if (updates)
-      return {
-        main: updates.get(id),
-        stickers: room.stickers.map((x) => updates.get(x.id) || x),
-        slid: change !== patch,
-      };
-  }
-  return null;
+  const done = (updates, slid) => ({
+    main: updates.get(id),
+    stickers: room.stickers.map((x) => updates.get(x.id) || x),
+    slid,
+  });
+  const full = attempt(patch);
+  if (full) return done(full, false);
+  if (patch.xCm === undefined || patch.yCm === undefined) return null;
+  // Blocked: go as far as possible toward where it was dragged, so it stops right against
+  // the wall or the piece in the way, sliding along it when the drag is at an angle.
+  const toward = (fx, fy, tx, ty) => {
+    let lo = 0,
+      hi = 1,
+      best = null;
+    for (let n = 0; n < 12; n++) {
+      const t = (lo + hi) / 2;
+      const u = attempt({ ...patch, xCm: fx + (tx - fx) * t, yCm: fy + (ty - fy) * t });
+      if (u) {
+        lo = t;
+        best = u;
+      } else hi = t;
+    }
+    return best;
+  };
+  const then = (u, tx, ty) => {
+    if (!u) return null;
+    const m = u.get(id);
+    return toward(m.xCm, m.yCm, tx, ty) || u;
+  };
+  const tx = patch.xCm,
+    ty = patch.yCm;
+  const options = [
+    toward(s.xCm, s.yCm, tx, ty),
+    then(toward(s.xCm, s.yCm, tx, s.yCm), tx, ty),
+    then(toward(s.xCm, s.yCm, s.xCm, ty), tx, ty),
+  ].filter(Boolean);
+  if (!options.length) return null;
+  const miss = (u) => (u.get(id).xCm - tx) ** 2 + (u.get(id).yCm - ty) ** 2;
+  return done(options.reduce((a, b) => (miss(b) < miss(a) ? b : a)), true);
 }
 function resize(room, width, depth, ceiling) {
   const W = clamp(width, 200, geo.MAX_SPAN),

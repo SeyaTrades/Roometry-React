@@ -515,3 +515,24 @@ test('a door dropped in open floor puts up a wall there with the door in it', ()
   s = plan(s, { op: 'reset' });
   assert.equal(s.room.spaces, undefined);
 });
+
+test('an attached space: its walls stop at the room, and a dragged bed stops flush against the wall', () => {
+  const room = blank();
+  const north = layoutOf(room).edges[0].findIndex((e) => e.wall === 'N');
+  const r = commitEdit(room, addSpaceEdit(room, { s: 0, e: north, shape: 'rect', w: 300, d: 200, offset: 50, door: false })).room;
+  // each side wall of the new space has an outside corner at one end only;
+  // the end on the room's wall does not poke into the room
+  const sides = P.wallPieces(r).filter((p) => p.s === 1 && p.e.dir === 'v');
+  assert.equal(sides.length, 2);
+  for (const p of sides) assert.equal([p.capLo, p.capHi].filter(Boolean).length, 1);
+  // a bed dragged up past the room's north wall stops right against it
+  const main = layoutOf(r).polys[0];
+  const x0 = Math.min(...main.map((p) => p[0])),
+    top = Math.min(...main.map((p) => p[1]));
+  const bed = byId('itm_bed');
+  const b = { id: 'b', itemId: bed.id, xCm: x0 + bed.wCm / 2, yCm: top + bed.dCm / 2 + 60, rotDeg: 0, elevCm: 0, flipX: false, isLocked: false, zIdx: 10 };
+  const moved = moveItem({ ...r, stickers: [b] }, 'b', { xCm: b.xCm, yCm: top - 100 });
+  assert.ok(moved && moved.slid);
+  assert.ok(Math.abs(P.rectOf(moved.main)[1] - top) < 0.5, 'flush against the wall');
+  assert.ok(P.rectInFloor(r, P.rectOf(moved.main)));
+});

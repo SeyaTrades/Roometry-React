@@ -43,8 +43,9 @@ function bandRect(p, k, pad = 0) {
   const startAtLo = (e.dir === 'h' ? e.ux : e.uy) > 0;
   const loConvex = startAtLo ? e.startConvex : e.endConvex,
     hiConvex = startAtLo ? e.endConvex : e.startConvex;
-  const extLo = p.lo <= e.lo + EPS && loConvex ? WALL : 0,
-    extHi = p.hi >= e.hi - EPS && hiConvex ? WALL : 0;
+  // Whole wall pieces know whether each end is an outside corner (see wallPieces).
+  const extLo = (p.capLo ?? (p.lo <= e.lo + EPS && loConvex)) ? WALL : 0,
+    extHi = (p.capHi ?? (p.hi >= e.hi - EPS && hiConvex)) ? WALL : 0;
   if (e.dir === 'h') {
     const y = e.ny < 0 ? e.coord * k - WALL : e.coord * k;
     return box(p.lo * k - extLo - pad, y - pad, (p.hi - p.lo) * k + extLo + extHi + 2 * pad, WALL + 2 * pad);
@@ -1027,8 +1028,9 @@ export default function Stage({
           {makerOn && (
             <>
               {[
-                { key: 'W', x: ox0 * k, y: oy0 * k - 30, w: (ox1 - ox0) * k, h: 1, cm: ox1 - ox0, flat: true },
-                { key: 'D', x: ox0 * k - 34, y: oy0 * k, w: 1, h: (oy1 - oy0) * k, cm: oy1 - oy0, flat: false },
+                // Kept clear of the wall length labels, which sit just outside each wall.
+                { key: 'W', x: ox0 * k, y: oy0 * k - 44, w: (ox1 - ox0) * k, h: 1, cm: ox1 - ox0, flat: true },
+                { key: 'D', x: ox0 * k - 66, y: oy0 * k, w: 1, h: (oy1 - oy0) * k, cm: oy1 - oy0, flat: false },
               ].map((d) => (
                 <React.Fragment key={d.key}>
                   <View pointerEvents="none" style={{ ...box(d.x, d.y, d.w, d.h), backgroundColor: '#6b7280' }} />

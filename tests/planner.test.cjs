@@ -173,8 +173,9 @@ test('pieces turn to any degree and collide by their real turned shape', () => {
     t2 = { ...a, id: 't2', xCm: 245, yCm: 245, rotDeg: 45 };
   assert.ok(P.rectOf(t1)[2] > P.rectOf(t2)[0], 'their boxes overlap');
   assert.ok(P.moveItem({ ...r, stickers: [t1, t2] }, 't2', { xCm: 245, yCm: 245, rotDeg: 135 }));
-  // ...but not when they really touch
-  assert.equal(P.moveItem({ ...r, stickers: [t1, t2] }, 't2', { xCm: 160, yCm: 160 }), null);
+  // ...but not when they really touch: dragged into the other sofa, it stops against it
+  const stopped = P.moveItem({ ...r, stickers: [t1, t2] }, 't2', { xCm: 160, yCm: 160 });
+  assert.ok(stopped.slid && stopped.main.xCm > 160 && stopped.main.xCm < 245);
   // a sofa turned against a wall is nudged off it, staying on the floor
   const wall = { ...a, id: 'w', yCm: 44 };
   const off = P.moveItem({ ...r, stickers: [wall] }, 'w', { rotDeg: 30 });

@@ -343,7 +343,7 @@ export function AuthCard({ onDone }) {
   async function submit() {
     const e = {};
     if (signUp && name.trim().length < 2) e.name = 'Enter a name';
-    if (!/^S+@S+.S+$/.test(email.trim())) e.email = 'Enter a valid email';
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) e.email = 'Enter a valid email';
     if (pass.length < 6) e.pass = 'Use at least 6 characters';
     setErrors(e);
     setNote('');

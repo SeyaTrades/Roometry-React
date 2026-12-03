@@ -46,7 +46,9 @@ export async function signIn(email, password) {
 }
 // Returns the new user, or null when Supabase first wants the email confirmed.
 export async function signUp(email, password, username) {
-  const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { username } } });
+  // The confirmation email links back to the site the person signed up on.
+  const back = Platform.OS === 'web' ? window.location.origin + window.location.pathname : undefined;
+  const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { username }, emailRedirectTo: back } });
   if (error) throw new Error(plain(error));
   return data.session ? toUser(data.user) : null;
 }

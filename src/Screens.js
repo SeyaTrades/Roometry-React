@@ -4,6 +4,7 @@ import { items, studioOf, itemSize, roomSize, peso, shopping, clamp } from './pl
 import { owned, feed } from './state';
 import Stage from './Stage';
 import { Settings } from './Dialogs';
+import * as cloud from './cloud';
 import { useLayout, useApp, C, T, Btn, Seg, Field, Art, Icon, Grid, card, row, wrap } from './ui';
 
 const PAGE = 1240; // widest the Discover page grows before it centres
@@ -288,7 +289,6 @@ export function Storage() {
             label={guest ? 'Sign In / Register' : 'Open Studio'}
             onPress={() => go(guest ? 'Account' : 'Studio')}
           />
-          {guest && <Btn label="Use demo account" onPress={() => send({ type: 'user', user: demo })} />}
         </View>
       </View>
     );
@@ -331,35 +331,96 @@ export function Storage() {
     </View>
   );
 }
-const demo = { id: 'usr_demo@veneer.app', name: 'demo', email: 'demo@roometry.app' };
-export function Account() {
-  const { state, send, go, notify } = useApp(),
-    ui = useLayout(),
-    user = state.disk.user;
+// Sign in or create an account (Supabase). Used by the login page and nowhere else.
+export function AuthCard({ onDone }) {
   const [signUp, setSignUp] = useState(false),
     [email, setEmail] = useState(''),
     [name, setName] = useState(''),
     [pass, setPass] = useState(''),
-    [errors, setErrors] = useState({});
-  function login() {
+    [errors, setErrors] = useState({}),
+    [busy, setBusy] = useState(false),
+    [note, setNote] = useState('');
+  async function submit() {
     const e = {};
     if (signUp && name.trim().length < 2) e.name = 'Enter a name';
-    if (!email.includes('@')) e.email = 'Enter a valid email';
-    if (pass.length < 4) e.pass = 'Use at least 4 characters';
+    if (!/^S+@S+.S+$/.test(email.trim())) e.email = 'Enter a valid email';
+    if (pass.length < 6) e.pass = 'Use at least 6 characters';
     setErrors(e);
+    setNote('');
     if (Object.keys(e).length) return;
-    const address = email.trim();
-    send({
-      type: 'user',
-      user: {
-        id: 'usr_' + address,
-        email: address,
-        name: signUp ? name.trim() : address.split('@')[0],
-      },
-    });
-    setPass('');
-    notify(signUp ? 'Profile saved on this device' : 'Signed in on this device');
+    setBusy(true);
+    try {
+      const user = signUp
+        ? await cloud.signUp(email.trim(), pass, name.trim())
+        : await cloud.signIn(email.trim(), pass);
+      if (user) onDone && onDone(user);
+      else {
+        setSignUp(false);
+        setNote('Account created. Open the link we emailed you, then sign in here.');
+      }
+      setPass('');
+    } catch (err) {
+      setErrors({ form: err.message });
+    } finally {
+      setBusy(false);
+    }
   }
+  return (
+    <View style={{ ...card, padding: 20, gap: 10 }}>
+      <T size={20} bold>
+        {signUp ? 'Create Account' : 'Sign In to Roometry'}
+      </T>
+      <T color={C.muted} size={12}>
+        Your saved rooms belong to your account, on any device.
+      </T>
+      {signUp && (
+        <>
+          <Field label="Display Name" value={name} onChangeText={setName} />
+          {errors.name && <T color={C.warn}>{errors.name}</T>}
+        </>
+      )}
+      <Field
+        label="Email"
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoComplete="email"
+        value={email}
+        onChangeText={setEmail}
+      />
+      {errors.email && <T color={C.warn}>{errors.email}</T>}
+      <Field
+        label="Password"
+        secureTextEntry
+        autoComplete={signUp ? 'new-password' : 'current-password'}
+        value={pass}
+        onChangeText={setPass}
+        onSubmitEditing={submit}
+      />
+      {errors.pass && <T color={C.warn}>{errors.pass}</T>}
+      {errors.form && <T color={C.warn}>{errors.form}</T>}
+      {!!note && <T color={C.accent}>{note}</T>}
+      <Btn
+        kind="solid"
+        disabled={busy}
+        label={busy ? 'Please wait…' : signUp ? 'Create Account' : 'Sign In'}
+        onPress={submit}
+      />
+      <Btn
+        kind="text"
+        label={signUp ? 'Already have an account? Sign In' : 'Need an account? Register'}
+        onPress={() => {
+          setSignUp(!signUp);
+          setErrors({});
+          setNote('');
+        }}
+      />
+    </View>
+  );
+}
+export function Account() {
+  const { state, go, logout } = useApp(),
+    ui = useLayout(),
+    user = state.disk.user;
   return (
     <ScrollView
       keyboardShouldPersistTaps="handled"
@@ -371,7 +432,7 @@ export function Account() {
       }}
     >
       <View style={{ width: '100%', maxWidth: 460, gap: 16 }}>
-        {user ? (
+        {user && (
           <View style={{ ...card, padding: 20, alignItems: 'center', gap: 8 }}>
             <View
               style={{
@@ -400,54 +461,7 @@ export function Account() {
                 onPress={() => go('Studio')}
               />
             )}
-            <Btn
-              style={{ alignSelf: 'stretch' }}
-              label="Sign Out"
-              icon="logout"
-              onPress={() => send({ type: 'user', user: null })}
-            />
-          </View>
-        ) : (
-          <View style={{ ...card, padding: 20, gap: 10 }}>
-            <T size={20} bold>
-              {signUp ? 'Create Account' : 'Sign In to Roometry'}
-            </T>
-            <T color={C.muted} size={12}>
-              Your rooms stay on this device. Use the demo account to try saving one.
-            </T>
-            {signUp && (
-              <>
-                <Field label="Display Name" value={name} onChangeText={setName} />
-                {errors.name && <T color={C.warn}>{errors.name}</T>}
-              </>
-            )}
-            <Field
-              label="Email"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              value={email}
-              onChangeText={setEmail}
-            />
-            {errors.email && <T color={C.warn}>{errors.email}</T>}
-            <Field label="Password" secureTextEntry value={pass} onChangeText={setPass} />
-            {errors.pass && <T color={C.warn}>{errors.pass}</T>}
-            <Btn kind="solid" label={signUp ? 'Create Account' : 'Sign In'} onPress={login} />
-            <Btn
-              label="Use demo account"
-              onPress={() => {
-                setPass('');
-                send({ type: 'user', user: demo });
-                notify('Signed in as Demo User');
-              }}
-            />
-            <Btn
-              kind="text"
-              label={signUp ? 'Already have an account? Sign In' : 'Need an account? Register'}
-              onPress={() => {
-                setSignUp(!signUp);
-                setErrors({});
-              }}
-            />
+            <Btn style={{ alignSelf: 'stretch' }} label="Sign Out" icon="logout" onPress={logout} />
           </View>
         )}
         <View style={{ ...card, padding: 16 }}>

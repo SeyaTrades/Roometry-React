@@ -8,25 +8,3 @@ To change the shape of the room, tap **Floor Plan** in Studio. Drag a wall to mo
 
 If you want a room to start with, open **Discover → Lookbooks** and tap **Remix** on one you like. To keep your layout, open **Account**, tap **Use demo account**, then go back to **Studio** and tap **Save**. Your saved rooms stay in the browser or on the device where you made them.
 
-## Run it on your computer
-
-Roometry uses React Native and Expo. Install Node.js 24.3 or later in the 24.x series, then run these commands in the project folder.
-
-```sh
-npm ci
-npm run web
-```
-
-Use `npm start` to run it with Expo Go for SDK 58. Run `npm test` to check the room sizes, floor plans, doors and windows, furniture stacking and placement, prices, and saved rooms.
-
-## Update the website
-
-The website is served by GitHub Pages from this repo's `gh-pages` branch. To publish a new version, build the web app for the `/Roometry-React` address and put the `dist` folder on that branch. In PowerShell:
-
-```powershell
-Set-Content app.config.js "module.exports = ({ config }) => ({ ...config, experiments: { ...config.experiments, baseUrl: '/Roometry-React' } });"
-npx expo export --platform web
-Remove-Item app.config.js
-```
-
-Then copy everything in `dist` to the `gh-pages` branch, keeping its `.nojekyll` file and `licenses` folder, and push. (`vercel.json` is kept in case you move the site to Vercel.)
